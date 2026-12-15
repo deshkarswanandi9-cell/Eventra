@@ -288,7 +288,7 @@ export const INITIAL_NOTIFICATIONS = [
     targetRole: 'Activity Coordinator',
     recipient: 'Prof. Rajesh Verma',
     title: 'Overdue Activity Report',
-    message: 'Event "International Seminar: Higher Education" held on Oct 5 is missing its Activity Report. Please follow up with Prof. Rahul Shinde.',
+    message: 'The Activity Report for "International Seminar: Higher Education" (Oct 5) is still missing. Please remind Prof. Rahul Shinde.',
     type: 'warning',
     timestamp: '2 hours ago',
     unread: true,
@@ -298,8 +298,8 @@ export const INITIAL_NOTIFICATIONS = [
     id: 'notif_2',
     targetRole: 'Admin',
     recipient: 'Prof. Vaishnavi Chitragar',
-    title: 'Report Pending Approval',
-    message: 'Prof. Arvind Patil submitted the Activity Report for "One-Month Research Internship on Applied Machine Learning".',
+    title: 'Document Waiting for Review',
+    message: 'Prof. Arvind Patil sent the Activity Report for "One-Month Research Internship on Applied Machine Learning" for your review.',
     type: 'info',
     timestamp: '5 hours ago',
     unread: true,
@@ -309,8 +309,8 @@ export const INITIAL_NOTIFICATIONS = [
     id: 'notif_3',
     targetRole: 'Faculty Coordinator',
     recipient: 'Prof. Sneha Kulkarni',
-    title: 'Upcoming Workshop Preparation',
-    message: 'Reminder: Hands-on Workshop with Red Hat scheduled for Oct 24. Ensure attendance sheets and student rosters are ready.',
+    title: 'Upcoming Workshop Reminder',
+    message: 'Your Hands-on Workshop with Red Hat is on Oct 24. Please keep the attendance sheet ready.',
     type: 'success',
     timestamp: '1 day ago',
     unread: false,
@@ -324,15 +324,15 @@ export const INITIAL_AUDIT_LOGS = [
     user: 'Prof. Vaishnavi Chitragar',
     role: 'Admin',
     action: 'Approved Document',
-    details: 'Approved Activity Report & Thank You Letter for EVT-2026-001 (PDLC Session)',
+    details: 'Approved Activity Report and Thank-You Letter for EVT-2026-001 (PDLC Session).',
     timestamp: '2026-09-21 16:30'
   },
   {
     id: 'audit_2',
     user: 'Prof. Sneha Kulkarni',
     role: 'Faculty Coordinator',
-    action: 'Generated Documents',
-    details: 'Generated Flyer, Invitation Letter & Empty Attendance Sheet for EVT-2026-003 (Kubernetes Workshop)',
+    action: 'Created Documents',
+    details: 'Created Flyer, Invitation Letter, and Blank Attendance Sheet for EVT-2026-003 (Kubernetes Workshop).',
     timestamp: '2026-10-04 11:15'
   },
   {
@@ -340,15 +340,15 @@ export const INITIAL_AUDIT_LOGS = [
     user: 'Prof. Rajesh Verma',
     role: 'Activity Coordinator',
     action: 'Sent Reminder',
-    details: 'Triggered urgent report submission reminder to Prof. Rahul Shinde for EVT-2026-004',
+    details: 'Sent a report reminder to Prof. Rahul Shinde for EVT-2026-004.',
     timestamp: '2026-10-10 14:00'
   },
   {
     id: 'audit_4',
     user: 'Prof. Arvind Patil',
     role: 'Faculty Coordinator',
-    action: 'Submitted Document',
-    details: 'Submitted Activity Report for EVT-2026-002 (Research Internship) for review',
+    action: 'Sent for Review',
+    details: 'Sent Activity Report for EVT-2026-002 (Research Internship) for review.',
     timestamp: '2026-09-05 18:40'
   }
 ];

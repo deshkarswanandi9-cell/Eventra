@@ -50,7 +50,7 @@ export function NotificationDrawer({
             <div style={{ padding: '0.35rem', borderRadius: '6px', background: 'var(--brand-maroon-light)' }}>
               <Bell size={18} color="var(--brand-maroon)" />
             </div>
-            <h3 style={{ fontSize: '1.1rem', color: '#111827', fontWeight: 700 }}>Notifications & Alerts</h3>
+            <h3 style={{ fontSize: '1.1rem', color: '#111827', fontWeight: 700 }}>Notifications</h3>
           </div>
           <button 
             onClick={onClose}
@@ -76,14 +76,14 @@ export function NotificationDrawer({
           background: '#f8fafc'
         }}>
           <span style={{ fontSize: '0.785rem', color: 'var(--text-muted)', fontWeight: 600 }}>
-            {notifications.filter(n => n.unread).length} Unread Alerts
+            {notifications.filter(n => n.unread).length} Unread
           </span>
           <button 
             onClick={onMarkAllRead}
             className="btn btn-secondary btn-sm"
             style={{ fontSize: '0.75rem', padding: '0.25rem 0.6rem' }}
           >
-            Mark all read
+            Mark all as read
           </button>
         </div>
 
@@ -91,7 +91,7 @@ export function NotificationDrawer({
         <div style={{ flex: 1, overflowY: 'auto', padding: '1rem' }}>
           {notifications.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-muted)' }}>
-              No notifications at the moment.
+              You have no notifications right now.
             </div>
           ) : (
             notifications.map(n => (
@@ -117,7 +117,7 @@ export function NotificationDrawer({
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem' }}>
                   <div style={{ marginTop: '0.15rem' }}>
                     {n.type === 'warning' && <AlertTriangle size={18} color="#d97706" />}
-                    {n.type === 'info' && <Info size={18} color="#0284c7" />}
+                    {n.type === 'info' && <Info size={18} color="var(--brand-maroon)" />}
                     {n.type === 'success' && <CheckCircle2 size={18} color="#059669" />}
                   </div>
                   <div style={{ flex: 1 }}>
@@ -144,7 +144,7 @@ export function NotificationDrawer({
                       </span>
                       {n.eventId && (
                         <span style={{ fontSize: '0.72rem', color: 'var(--brand-maroon)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.2rem' }}>
-                          View event <ExternalLink size={12} />
+                          Open <ExternalLink size={12} />
                         </span>
                       )}
                     </div>

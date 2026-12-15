@@ -47,25 +47,44 @@ export function AdminMonitoring({
     });
   });
 
-  // Calculate Department Analytics
+  // Calculate Department Analytics from Real Database Records
   const totalEvents = events.length;
-  const totalBeneficiaries = events.reduce((acc, e) => acc + (e.participants.actualAttended || e.participants.expectedCount || 0), 0);
+  const completedCount = events.filter(e => e.status === 'Completed').length;
+  const completionRate = totalEvents > 0 ? Math.round((completedCount / totalEvents) * 100) : 0;
+  const totalBeneficiaries = events.reduce((acc, e) => acc + (e.participants?.actualAttended || 0), 0);
+  const eventsWithPoCount = events.filter(e => Array.isArray(e.mappedPos) && e.mappedPos.length > 0).length;
+  const approvedAttendanceCount = events.filter(e => e.documents?.attendanceSheet?.status === 'Approved').length;
+  const approvedReportCount = events.filter(e => e.documents?.activityReport?.status === 'Approved').length;
   const categoriesCount = {};
   events.forEach(e => {
     categoriesCount[e.category] = (categoriesCount[e.category] || 0) + 1;
   });
 
   const exportConsolidatedReport = () => {
+    const esc = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
     let csv = "Event ID,Title,Category,Date,Resource Person,Organization,Coordinator,Beneficiaries,Status\n";
     events.forEach(e => {
-      csv += `"${e.id}","${e.title}","${e.category}","${e.date}","${e.speaker.name}","${e.speaker.organization}","${e.facultyCoordinator}",${e.participants.actualAttended || e.participants.expectedCount},"${e.status}"\n`;
+      csv += [
+        esc(e.id),
+        esc(e.title),
+        esc(e.category),
+        esc(e.date),
+        esc(e.speaker?.name),
+        esc(e.speaker?.organization),
+        esc(e.facultyCoordinator),
+        e.participants?.actualAttended || e.participants?.expectedCount || 0,
+        esc(e.status)
+      ].join(',') + '\n';
     });
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `Consolidated_Activity_Dossier_CE_Dept_2026.csv`;
+    a.download = `Combined_Activity_Report_CE_Dept_2026.csv`;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (
@@ -78,9 +97,9 @@ export function AdminMonitoring({
               <ShieldCheck size={24} color="var(--brand-maroon)" />
             </div>
             <div>
-              <h2 style={{ fontSize: '1.5rem', color: '#111827' }}>Department Administration & Governance</h2>
+              <h2 style={{ fontSize: '1.5rem', color: '#111827' }}>Department Overview</h2>
               <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                Prof. Vaishnavi Chitragar (HOD & Department Admin) • Department of Computer Engineering
+                {currentUser?.name || 'Administrator'} ({currentUser?.role || 'Admin'}) • {currentUser?.department || 'Department of Computer Engineering'}
               </p>
             </div>
           </div>
@@ -88,7 +107,7 @@ export function AdminMonitoring({
 
         <button onClick={exportConsolidatedReport} className="btn btn-primary">
           <Download size={16} />
-          Export Consolidated Dossier (CSV)
+          Download Combined Report (CSV)
         </button>
       </div>
 
@@ -96,49 +115,49 @@ export function AdminMonitoring({
       <div className="grid-4">
         <div className="stat-card border-l-amber">
           <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.05em' }}>
-            Approvals Queue
+            Waiting for Review
           </div>
           <div style={{ fontSize: '1.85rem', fontWeight: 800, marginTop: '0.25rem', color: '#b45309' }}>
             {pendingApprovals.length}
           </div>
           <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: '0.35rem', fontWeight: 600 }}>
-            Awaiting Head of Dept sign-off
+            Waiting for Admin approval
           </div>
         </div>
 
         <div className="stat-card border-l-emerald">
           <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.05em' }}>
-            Total Beneficiaries
+            Total Students Attended
           </div>
           <div style={{ fontSize: '1.85rem', fontWeight: 800, marginTop: '0.25rem', color: '#059669' }}>
             {totalBeneficiaries}
           </div>
           <div style={{ fontSize: '0.75rem', color: '#059669', marginTop: '0.35rem', fontWeight: 600 }}>
-            Verified student attendance records
+            Verified attendance records
           </div>
         </div>
 
         <div className="stat-card border-l-maroon">
           <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.05em' }}>
-            Accredited Activities
+            Total Activities
           </div>
           <div style={{ fontSize: '1.85rem', fontWeight: 800, marginTop: '0.25rem', color: '#111827' }}>
             {totalEvents}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--brand-maroon)', marginTop: '0.35rem', fontWeight: 600 }}>
-            Curriculum enrichment sessions
+            Department events this year
           </div>
         </div>
 
         <div className="stat-card border-l-blue">
           <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.05em' }}>
-            Documentation Compliance
+            Completion Rate
           </div>
-          <div style={{ fontSize: '1.85rem', fontWeight: 800, marginTop: '0.25rem', color: '#0284c7' }}>
-            88%
+          <div style={{ fontSize: '1.85rem', fontWeight: 800, marginTop: '0.25rem', color: 'var(--brand-maroon-hover)' }}>
+            {completionRate}%
           </div>
-          <div style={{ fontSize: '0.75rem', color: '#0284c7', marginTop: '0.35rem', fontWeight: 600 }}>
-            NBA Criterion 3 & 5 alignment
+          <div style={{ fontSize: '0.75rem', color: 'var(--brand-maroon-hover)', marginTop: '0.35rem', fontWeight: 600 }}>
+            {completedCount} of {totalEvents} completed
           </div>
         </div>
       </div>
@@ -161,7 +180,7 @@ export function AdminMonitoring({
           }}
         >
           <CheckCheck size={15} />
-          Pending Approvals ({pendingApprovals.length})
+          Review Queue ({pendingApprovals.length})
         </button>
 
         <button
@@ -174,7 +193,7 @@ export function AdminMonitoring({
           }}
         >
           <BarChart3 size={15} />
-          Department Analytics
+          Summary Charts
         </button>
 
         <button
@@ -187,7 +206,7 @@ export function AdminMonitoring({
           }}
         >
           <History size={15} />
-          Audit Trail & Activity Logs
+          Activity History
         </button>
 
         <button
@@ -200,7 +219,7 @@ export function AdminMonitoring({
           }}
         >
           <Users size={15} />
-          User Permissions & Roles
+          Team &amp; Roles
         </button>
       </div>
 
@@ -210,9 +229,9 @@ export function AdminMonitoring({
           {pendingApprovals.length === 0 ? (
             <div className="card" style={{ textAlign: 'center', padding: '3rem 1rem' }}>
               <CheckCircle size={36} color="#059669" style={{ margin: '0 auto 0.75rem auto' }} />
-              <h3 style={{ fontSize: '1.15rem', color: '#111827' }}>Approvals Queue is Clear!</h3>
+              <h3 style={{ fontSize: '1.15rem', color: '#111827' }}>Nothing Waiting for Review</h3>
               <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
-                All submitted activity reports and letters have been reviewed and approved.
+                All submitted reports and letters have been reviewed.
               </p>
             </div>
           ) : (
@@ -231,7 +250,7 @@ export function AdminMonitoring({
               >
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
-                    <span className="badge badge-warning">Awaiting Approval</span>
+                    <span className="badge badge-warning">Waiting for Review</span>
                     <span className="badge badge-info">{appr.category}</span>
                     <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{appr.eventId}</span>
                   </div>
@@ -239,16 +258,24 @@ export function AdminMonitoring({
                     {appr.docName}: {appr.eventTitle}
                   </h3>
                   <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.3rem' }}>
-                    Submitted by: <strong>{appr.coordinator}</strong> • Generated on: {appr.generatedAt}
+                    Sent by: <strong>{appr.coordinator}</strong> • Date: {appr.generatedAt}
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: '0.6rem' }}>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button 
+                    onClick={() => onApproveDocument(appr.eventId, appr.docKey, 'Rejected')}
+                    className="btn btn-danger btn-sm"
+                  >
+                    <XCircle size={15} />
+                    Reject
+                  </button>
+
                   <button 
                     onClick={() => onApproveDocument(appr.eventId, appr.docKey, 'Revision Requested')}
                     className="btn btn-secondary btn-sm"
                   >
-                    Request Revision
+                    Ask for Changes
                   </button>
 
                   <button 
@@ -256,7 +283,7 @@ export function AdminMonitoring({
                     className="btn btn-success btn-sm"
                   >
                     <CheckCircle size={15} />
-                    Approve & Sign Document
+                    Approve
                   </button>
                 </div>
               </div>
@@ -273,125 +300,157 @@ export function AdminMonitoring({
               Activities by Category
             </h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-              {Object.entries(categoriesCount).map(([cat, count]) => {
-                const pct = Math.round((count / totalEvents) * 100);
-                return (
-                  <div key={cat}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '0.3rem' }}>
-                      <span style={{ fontWeight: 600, color: '#111827' }}>{cat}</span>
-                      <span style={{ color: 'var(--text-muted)' }}>{count} ({pct}%)</span>
+              {totalEvents === 0 ? (
+                <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', padding: '1rem 0' }}>
+                  No activities available
+                </div>
+              ) : (
+                Object.entries(categoriesCount).map(([cat, count]) => {
+                  const pct = Math.round((count / totalEvents) * 100);
+                  return (
+                    <div key={cat}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+                        <span style={{ fontWeight: 600, color: '#111827' }}>{cat}</span>
+                        <span style={{ color: 'var(--text-muted)' }}>{count} ({pct}%)</span>
+                      </div>
+                      <div style={{ height: '8px', background: '#f1f5f9', borderRadius: '4px', overflow: 'hidden' }}>
+                        <div style={{ width: `${pct}%`, height: '100%', background: 'var(--brand-maroon)' }} />
+                      </div>
                     </div>
-                    <div style={{ height: '8px', background: '#f1f5f9', borderRadius: '4px', overflow: 'hidden' }}>
-                      <div style={{ width: `${pct}%`, height: '100%', background: 'var(--brand-maroon)' }} />
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })
+              )}
             </div>
           </div>
 
           <div className="card">
-            <h3 style={{ fontSize: '1.05rem', marginBottom: '1rem', color: '#0284c7' }}>
-              Accreditation Compliance Checklist (NBA / NAAC)
+            <h3 style={{ fontSize: '1.05rem', marginBottom: '1rem', color: 'var(--brand-maroon)' }}>
+              NBA / NAAC Readiness Summary
             </h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', fontSize: '0.85rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#059669', fontWeight: 500 }}>
-                <CheckCircle size={16} /> All events mapped to Program Outcomes (POs/PSOs)
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: '#111827', fontWeight: 500 }}>
+                <span>Events mapped to PO / PSO</span>
+                <strong>{eventsWithPoCount} / {totalEvents}</strong>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#059669', fontWeight: 500 }}>
-                <CheckCircle size={16} /> Official attendance rosters signed and archived
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: '#111827', fontWeight: 500 }}>
+                <span>Approved Attendance Sheets</span>
+                <strong>{approvedAttendanceCount} / {totalEvents}</strong>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#059669', fontWeight: 500 }}>
-                <CheckCircle size={16} /> Multi-page attendance scans generated via Photo-to-PDF
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: '#111827', fontWeight: 500 }}>
+                <span>Approved Activity Reports</span>
+                <strong>{approvedReportCount} / {totalEvents}</strong>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#059669', fontWeight: 500 }}>
-                <CheckCircle size={16} /> Resource person profiles & feedback ratings documented
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', color: '#111827', fontWeight: 500 }}>
+                <span>Total Verified Attendees</span>
+                <strong>{totalBeneficiaries}</strong>
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Tab 3: Audit Trail */}
+      {/* Tab 3: Activity History */}
       {activeTab === 'audit' && (
         <div className="animate-fade-in card">
           <h3 style={{ fontSize: '1.1rem', marginBottom: '1rem', color: '#111827' }}>
-            System Audit Trail & Modification History
+            Activity History
           </h3>
           <div className="table-responsive">
             <table className="custom-table">
               <thead>
                 <tr>
-                  <th>Timestamp</th>
-                  <th>Faculty / Admin</th>
+                  <th>Time</th>
+                  <th>Person</th>
                   <th>Role</th>
                   <th>Action</th>
-                  <th>Event & Detail</th>
+                  <th>Details</th>
                 </tr>
               </thead>
               <tbody>
-                {auditLogs.map(log => (
-                  <tr key={log.id}>
-                    <td style={{ fontSize: '0.785rem', color: 'var(--text-muted)' }}>{log.timestamp}</td>
-                    <td style={{ fontWeight: 600, color: '#111827' }}>{log.user}</td>
-                    <td>
-                      <span className="badge badge-neutral" style={{ fontSize: '0.7rem' }}>{log.role}</span>
+                {auditLogs.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
+                      No activity history recorded yet.
                     </td>
-                    <td>
-                      <span className="badge badge-info" style={{ fontSize: '0.7rem' }}>{log.action}</span>
-                    </td>
-                    <td style={{ fontSize: '0.85rem', color: '#374151' }}>{log.details}</td>
                   </tr>
-                ))}
+                ) : (
+                  auditLogs.map(log => (
+                    <tr key={log.id}>
+                      <td style={{ fontSize: '0.785rem', color: 'var(--text-muted)' }}>{log.timestamp}</td>
+                      <td style={{ fontWeight: 600, color: '#111827' }}>{log.user}</td>
+                      <td>
+                        <span className="badge badge-neutral" style={{ fontSize: '0.7rem' }}>{log.role}</span>
+                      </td>
+                      <td>
+                        <span className="badge badge-info" style={{ fontSize: '0.7rem' }}>{log.action}</span>
+                      </td>
+                      <td style={{ fontSize: '0.85rem', color: '#374151' }}>{log.details}</td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
         </div>
       )}
 
-      {/* Tab 4: User Roles & Permissions */}
+      {/* Tab 4: Team & Roles */}
       {activeTab === 'users' && (
         <div className="animate-fade-in card">
           <h3 style={{ fontSize: '1.1rem', marginBottom: '1rem', color: '#111827' }}>
-            Department Users & Role Access Matrix
+            Team Members &amp; Roles
           </h3>
           <div className="table-responsive">
             <table className="custom-table">
               <thead>
                 <tr>
-                  <th>User</th>
+                  <th>Name</th>
                   <th>Role</th>
-                  <th>Designation</th>
+                  <th>Title</th>
                   <th>Email</th>
-                  <th>Permissions</th>
+                  <th>What They Can Do</th>
                 </tr>
               </thead>
               <tbody>
-                {users.map(u => (
-                  <tr key={u.id}>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                        <img src={u.avatar} alt={u.name} style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
-                        <span style={{ fontWeight: 600, color: '#111827' }}>{u.name}</span>
-                      </div>
-                    </td>
-                    <td>
-                      <span className={`badge ${
-                        u.role === 'Admin' ? 'badge-warning' :
-                        u.role === 'Activity Coordinator' ? 'badge-info' : 'badge-maroon'
-                      }`}>
-                        {u.role}
-                      </span>
-                    </td>
-                    <td style={{ color: 'var(--text-muted)' }}>{u.designation}</td>
-                    <td style={{ fontFamily: 'monospace', fontSize: '0.8rem', color: '#374151' }}>{u.email}</td>
-                    <td style={{ fontSize: '0.785rem', color: '#4b5563' }}>
-                      {u.role === 'Admin' ? 'Full Access, Approvals, User Governance' :
-                       u.role === 'Activity Coordinator' ? 'Track Events, Reminders, Audit Reports' :
-                       'Create Events, Generate Documents, Submit'}
+                {users.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-muted)' }}>
+                      No registered users found.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  users.map(u => (
+                    <tr key={u.id}>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+                          {u.avatar ? (
+                            <img src={u.avatar} alt={u.name} style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
+                          ) : (
+                            <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--brand-maroon)', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.78rem', fontWeight: 700 }}>
+                              {(u.name || 'U').charAt(0).toUpperCase()}
+                            </div>
+                          )}
+                          <span style={{ fontWeight: 600, color: '#111827' }}>{u.name}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <span className={`badge ${
+                          u.role === 'Admin' ? 'badge-warning' :
+                          u.role === 'Activity Coordinator' ? 'badge-info' : 'badge-maroon'
+                        }`}>
+                          {u.role}
+                        </span>
+                      </td>
+                      <td style={{ color: 'var(--text-muted)' }}>{u.designation}</td>
+                      <td style={{ fontFamily: 'monospace', fontSize: '0.8rem', color: '#374151' }}>{u.email}</td>
+                      <td style={{ fontSize: '0.785rem', color: '#4b5563' }}>
+                        {u.role === 'Admin' ? 'Approve documents, view reports, manage department' :
+                         u.role === 'Activity Coordinator' ? 'Track activities, send reminders, view reports' :
+                         'Add events, create documents, send for review'}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>

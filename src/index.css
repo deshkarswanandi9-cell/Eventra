@@ -3,63 +3,64 @@
   --font-heading: 'Plus Jakarta Sans', 'Inter', -apple-system, sans-serif;
   --font-formal: 'Cinzel', serif;
 
-  /* Reference Institutional Theme Palette (JSPM's RSCOE Project Based Learning Portal Style) */
-  --bg-app: #f9fafb;
+  /* Unified Institutional Theme Palette (RSCOE Brown & White ERP System) */
+  --bg-app: #f8f8f8;
   --bg-card: #ffffff;
-  --bg-card-subtle: #f3f4f6;
-  --bg-card-hover: #f8fafc;
+  --bg-card-subtle: #f3f1f1;
+  --bg-card-hover: #fafafa;
   --bg-header: #ffffff;
   
-  /* Brand Maroon & Mustard Accents */
-  --brand-maroon: #8a3a3a;
-  --brand-maroon-hover: #712e2e;
-  --brand-maroon-dark: #5c2424;
-  --brand-maroon-light: #fdf2f2;
-  --brand-maroon-border: #fca5a5;
-  --brand-maroon-glow: rgba(138, 58, 58, 0.16);
+  /* Primary Institutional Brown / Burgundy & Dark Brown */
+  --brand-maroon: #803737;
+  --brand-maroon-hover: #602727;
+  --brand-maroon-dark: #4d1f1f;
+  --brand-maroon-light: #faf3f3;
+  --brand-maroon-border: #d8b8b8;
+  --brand-maroon-glow: rgba(128, 55, 55, 0.16);
 
-  --brand-mustard: #eac262;
-  --brand-mustard-hover: #d4af37;
-  --brand-mustard-light: #fef9ed;
-  --brand-mustard-border: #f6e09e;
+  /* Subtle Muted Gold Accent */
+  --brand-mustard: #c8a24b;
+  --brand-mustard-hover: #b38d37;
+  --brand-mustard-light: #fbf7ec;
+  --brand-mustard-border: #e5d29c;
 
   /* Primary Theme Token */
-  --primary: #8a3a3a;
-  --primary-hover: #712e2e;
-  --primary-light: #fdf2f2;
-  --primary-glow: rgba(138, 58, 58, 0.15);
+  --primary: #803737;
+  --primary-hover: #602727;
+  --primary-light: #faf3f3;
+  --primary-glow: rgba(128, 55, 55, 0.16);
 
-  --accent: #eac262;
-  --accent-hover: #d4af37;
+  --accent: #c8a24b;
+  --accent-hover: #b38d37;
 
   /* Text & Border Colors */
-  --text-main: #111827;
-  --text-muted: #4b5563;
-  --text-subtle: #6b7280;
-  --border-subtle: #e5e7eb;
-  --border-hover: #cbd5e1;
-  --border-focus: #8a3a3a;
+  --text-main: #252525;
+  --text-muted: #666666;
+  --text-subtle: #737373;
+  --border-subtle: #e5e5e5;
+  --border-hover: #d4d4d4;
+  --border-focus: #803737;
 
-  /* Status Colors */
-  --success: #059669;
-  --success-bg: #ecfdf5;
-  --success-border: #a7f3d0;
-  --success-text: #065f46;
+  /* Status Colors (Subtle & Cohesive) */
+  --success: #166534;
+  --success-bg: #f0fdf4;
+  --success-border: #bbf7d0;
+  --success-text: #166534;
 
-  --warning: #d97706;
-  --warning-bg: #fffbeb;
-  --warning-border: #fde68a;
-  --warning-text: #92400e;
+  --warning: #9a6b16;
+  --warning-bg: #fbf7ec;
+  --warning-border: #e5d29c;
+  --warning-text: #7c540f;
 
-  --danger: #dc2626;
+  --danger: #991b1b;
   --danger-bg: #fef2f2;
   --danger-border: #fecaca;
   --danger-text: #991b1b;
 
-  --info: #0284c7;
-  --info-bg: #f0f9ff;
-  --info-border: #bae6fd;
-  --info-text: #075985;
+  --info: #602727;
+  --info-bg: #faf3f3;
+  --info-border: #d8b8b8;
+  --info-text: #602727;
 
   /* Shadows & Radius */
   --shadow-xs: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
@@ -147,14 +148,14 @@ h1, h2, h3, h4, h5, h6 {
 
 .btn-secondary {
   background: #ffffff;
-  color: var(--text-muted);
-  border: 1px solid var(--border-subtle);
+  color: var(--brand-maroon);
+  border: 1px solid var(--brand-maroon-border);
   box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.04);
 }
 .btn-secondary:hover {
-  background: #f8fafc;
-  color: var(--text-main);
-  border-color: #cbd5e1;
+  background: var(--brand-maroon-light);
+  color: var(--brand-maroon-hover);
+  border-color: var(--brand-maroon);
 }
 
 .btn-outline-primary {
@@ -302,16 +303,16 @@ h1, h2, h3, h4, h5, h6 {
   border-left: 4px solid var(--brand-maroon) !important;
 }
 .border-l-amber {
-  border-left: 4px solid #f59e0b !important;
+  border-left: 4px solid var(--brand-mustard) !important;
 }
 .border-l-emerald {
-  border-left: 4px solid #10b981 !important;
+  border-left: 4px solid var(--success) !important;
 }
 .border-l-blue {
-  border-left: 4px solid #0284c7 !important;
+  border-left: 4px solid var(--brand-maroon-hover) !important;
 }
 .border-l-red {
-  border-left: 4px solid #ef4444 !important;
+  border-left: 4px solid var(--danger) !important;
 }
 .border-l-mustard {
   border-left: 4px solid var(--brand-mustard) !important;
@@ -379,8 +380,41 @@ h1, h2, h3, h4, h5, h6 {
   gap: 1.25rem;
 }
 
+.only-print {
+  display: none;
+}
+
+.dashboard-main-grid {
+  display: grid;
+  grid-template-columns: 2.5fr 1fr;
+  gap: 1.5rem;
+}
+
+.photo-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.5rem;
+}
+
+.photo-editor-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+  gap: 1.25rem;
+  align-items: start;
+}
+
 @media (max-width: 900px) {
-  .grid-2, .grid-3, .grid-4 {
+  .grid-2, .grid-3, .grid-4, .dashboard-main-grid, .photo-editor-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .photo-steps-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 520px) {
+  .photo-steps-grid {
     grid-template-columns: 1fr;
   }
 }
@@ -402,11 +436,11 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .custom-table th {
-  background: #f9fafb;
+  background: var(--brand-maroon-light);
   padding: 0.75rem 1rem;
-  font-weight: 600;
-  color: #4b5563;
-  border-bottom: 1px solid var(--border-subtle);
+  font-weight: 700;
+  color: var(--brand-maroon-hover);
+  border-bottom: 2px solid var(--brand-maroon-border);
   font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -414,7 +448,7 @@ h1, h2, h3, h4, h5, h6 {
 
 .custom-table td {
   padding: 0.85rem 1rem;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid var(--border-subtle);
   color: var(--text-main);
   background: #ffffff;
 }
@@ -437,12 +471,269 @@ h1, h2, h3, h4, h5, h6 {
   animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Reusable RSCOE Institutional Masthead & Multi-Page Print Layout Table */
+.rscoe-college-header {
+  width: 100%;
+  background-color: #ffffff;
+  box-sizing: border-box;
+}
+
+.rscoe-college-header--app {
+  width: 100%;
+  padding: 0.35rem 2rem;
+  min-height: 158px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.rscoe-college-header--doc {
+  width: 100%;
+  padding: 0.35rem 0;
+}
+
+.rscoe-college-header__inner {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(156px, 190px) 1fr minmax(156px, 190px);
+  align-items: center;
+  gap: 1.5rem;
+  margin: 0;
+  padding: 0;
+  background-color: #ffffff;
+}
+
+.rscoe-college-header__logo-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rscoe-college-header__logo-wrap--left {
+  justify-content: flex-start;
+}
+
+.rscoe-college-header__logo-wrap--right {
+  justify-content: flex-end;
+}
+
+.rscoe-college-header__logo {
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+.rscoe-college-header--app .rscoe-college-header__logo--jspm {
+  height: 156px;
+}
+
+.rscoe-college-header--app .rscoe-college-header__logo--rscoe {
+  height: 146px;
+}
+
+.rscoe-college-header__center {
+  text-align: center;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.18rem;
+}
+
+.rscoe-college-header__trust {
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 700;
+  color: #1f2937;
+  line-height: 1.2;
+}
+
+.rscoe-college-header__college {
+  font-family: var(--font-heading);
+  font-size: clamp(1.25rem, 2.05vw, 1.85rem);
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.rscoe-college-header__affiliation {
+  font-family: var(--font-primary);
+  font-size: clamp(0.78rem, 1.02vw, 0.96rem);
+  font-weight: 500;
+  color: #374151;
+  line-height: 1.35;
+}
+
+.rscoe-college-header__department {
+  font-family: var(--font-heading);
+  font-size: clamp(0.95rem, 1.3vw, 1.2rem);
+  font-weight: 700;
+  color: var(--brand-maroon);
+  line-height: 1.25;
+  margin-top: 0.12rem;
+  letter-spacing: 0.01em;
+}
+
+/* Document variant sizing (Letters, Attendance, Reports, Flyers) */
+.rscoe-college-header--doc .rscoe-college-header__inner {
+  grid-template-columns: minmax(96px, 118px) 1fr minmax(96px, 118px);
+  gap: 0.85rem;
+}
+
+.rscoe-college-header--doc .rscoe-college-header__logo--jspm {
+  height: 98px;
+}
+
+.rscoe-college-header--doc .rscoe-college-header__logo--rscoe {
+  height: 90px;
+}
+
+.rscoe-college-header--doc .rscoe-college-header__center {
+  gap: 0.1rem;
+}
+
+.rscoe-college-header--doc .rscoe-college-header__trust {
+  font-size: 9.5pt;
+}
+
+.rscoe-college-header--doc .rscoe-college-header__college {
+  font-size: 13.5pt;
+}
+
+.rscoe-college-header--doc .rscoe-college-header__affiliation {
+  font-size: 8.5pt;
+}
+
+.rscoe-college-header--doc .rscoe-college-header__department {
+  font-size: 10.5pt;
+  margin-top: 0.08rem;
+}
+
+/* Tablet Layout */
+@media (max-width: 1023px) {
+  .rscoe-college-header--app {
+    min-height: 124px;
+    padding: 0.5rem 1.25rem;
+  }
+
+  .rscoe-college-header--app .rscoe-college-header__inner {
+    grid-template-columns: minmax(115px, 140px) 1fr minmax(115px, 140px);
+    gap: 1rem;
+  }
+
+  .rscoe-college-header--app .rscoe-college-header__logo--jspm {
+    height: 114px;
+  }
+
+  .rscoe-college-header--app .rscoe-college-header__logo--rscoe {
+    height: 106px;
+  }
+}
+
+/* Mobile Layout */
+@media (max-width: 640px) {
+  .rscoe-college-header--app {
+    min-height: auto;
+    padding: 0.55rem 0.75rem;
+  }
+
+  .rscoe-college-header--app .rscoe-college-header__inner {
+    grid-template-columns: 70px 1fr 70px;
+    gap: 0.5rem;
+  }
+
+  .rscoe-college-header--app .rscoe-college-header__logo--jspm {
+    height: 64px;
+  }
+
+  .rscoe-college-header--app .rscoe-college-header__logo--rscoe {
+    height: 58px;
+  }
+
+  .rscoe-college-header--app .rscoe-college-header__trust {
+    font-size: 0.72rem;
+  }
+
+  .rscoe-college-header--app .rscoe-college-header__college {
+    font-size: 0.88rem;
+  }
+
+  .rscoe-college-header--app .rscoe-college-header__affiliation {
+    font-size: 0.65rem;
+    line-height: 1.25;
+  }
+
+  .rscoe-college-header--app .rscoe-college-header__department {
+    font-size: 0.76rem;
+    margin-top: 0.05rem;
+  }
+
+  .rscoe-college-header--doc .rscoe-college-header__inner {
+    grid-template-columns: 60px 1fr 60px;
+    gap: 0.4rem;
+  }
+
+  .rscoe-college-header--doc .rscoe-college-header__logo--jspm {
+    height: 56px;
+  }
+
+  .rscoe-college-header--doc .rscoe-college-header__logo--rscoe {
+    height: 50px;
+  }
+
+  .rscoe-college-header--doc .rscoe-college-header__trust {
+    font-size: 0.7rem;
+  }
+
+  .rscoe-college-header--doc .rscoe-college-header__college {
+    font-size: 0.84rem;
+  }
+
+  .rscoe-college-header--doc .rscoe-college-header__affiliation {
+    font-size: 0.62rem;
+    line-height: 1.25;
+  }
+
+  .rscoe-college-header--doc .rscoe-college-header__department {
+    font-size: 0.74rem;
+  }
+}
+
+.print-layout-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: none;
+}
+
+.print-layout-table > thead {
+  display: table-header-group;
+}
+
+.print-layout-table > thead > tr > th,
+.print-layout-table > tbody > tr > td {
+  padding: 0;
+  border: none;
+  text-align: left;
+  font-weight: normal;
+  background: transparent;
+}
+
 /* Print Stylesheet - Precision Document Printing */
 @media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
   body {
     background: #ffffff !important;
     color: #111827 !important;
     background-image: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
   .no-print,
@@ -453,6 +744,10 @@ h1, h2, h3, h4, h5, h6 {
   .btn,
   header {
     display: none !important;
+  }
+
+  .only-print {
+    display: inline !important;
   }
 
   .app-container {
@@ -466,9 +761,36 @@ h1, h2, h3, h4, h5, h6 {
     border: none !important;
     margin: 0 !important;
     padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  .print-document-container:not(.flyer-print-container) {
     background: #ffffff !important;
     color: #000000 !important;
-    width: 100% !important;
+  }
+
+  .flyer-print-container {
+    padding: 1.5rem !important;
+    border-radius: 8px !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .rscoe-college-header--doc {
+    display: block !important;
+    background: #ffffff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .rscoe-college-header--doc .rscoe-college-header__logo {
+    width: auto !important;
+    max-width: 100% !important;
+    object-fit: contain !important;
+    display: block !important;
   }
 
   .page-break {

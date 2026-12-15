@@ -13,44 +13,53 @@ import {
   Building
 } from 'lucide-react';
 
-export function EventForm({ currentUser, onSaveEvent, onCancel }) {
-  const [formData, setFormData] = useState({
-    title: '',
-    category: 'Expert Session',
-    academicYear: '2026-2027',
-    semester: 'Odd (Sem V & VII)',
-    date: new Date().toISOString().split('T')[0],
-    endDate: '',
-    startTime: '10:00 AM',
-    duration: '2 Hours',
-    venue: 'Seminar Hall 3, Department of Computer Engineering',
-    mode: 'Offline',
-    organizingBody: 'Association of Computer Engineering Students (ACES)',
-    facultyCoordinator: currentUser.name || 'Prof. Sneha Kulkarni',
-    speakerName: '',
-    speakerDesignation: '',
-    speakerOrganization: '',
-    speakerEmail: '',
-    speakerPhone: '',
-    speakerProfile: '',
-    targetYears: ['TE', 'BE'],
-    divisions: ['Div A', 'Div B'],
-    expectedCount: 70,
-    description: '',
-    objectives: '1. Understand real-world enterprise architectures\n2. Bridge textbook theory with production software practices',
-    outcomes: '1. Students will grasp modern industry deployment pipelines\n2. Familiarize with quality and security audit protocols',
-    mappedPos: ['PO1', 'PO3', 'PO5', 'PSO1'],
+export function EventForm({ currentUser, editingEvent = null, onSaveEvent, onUpdateEvent, onCancel }) {
+  const isEditMode = Boolean(editingEvent);
+
+  const [formData, setFormData] = useState(() => ({
+    title: editingEvent?.title || '',
+    category: editingEvent?.category || 'Expert Session',
+    academicYear: editingEvent?.academicYear || '2026-2027',
+    semester: editingEvent?.semester || 'Odd (Sem V & VII)',
+    date: editingEvent?.date || new Date().toISOString().split('T')[0],
+    endDate: editingEvent?.endDate || '',
+    startTime: editingEvent?.startTime || '10:00 AM',
+    duration: editingEvent?.duration || '2 Hours',
+    venue: editingEvent?.venue || 'Seminar Hall 3, Department of Computer Engineering',
+    mode: editingEvent?.mode || 'Offline',
+    organizingBody: editingEvent?.organizingBody || 'Association of Computer Engineering Students (ACES)',
+    facultyCoordinator: editingEvent?.facultyCoordinator || currentUser?.name || '',
+    speakerName: editingEvent?.speaker?.name || '',
+    speakerDesignation: editingEvent?.speaker?.designation || '',
+    speakerOrganization: editingEvent?.speaker?.organization || '',
+    speakerEmail: editingEvent?.speaker?.email || '',
+    speakerPhone: editingEvent?.speaker?.phone || '',
+    speakerProfile: editingEvent?.speaker?.profile || '',
+    targetYears: editingEvent?.participants?.targetYears || ['TE', 'BE'],
+    divisions: editingEvent?.participants?.divisions || ['Div A', 'Div B'],
+    expectedCount: editingEvent?.participants?.expectedCount || 70,
+    description: editingEvent?.description || '',
+    objectives: Array.isArray(editingEvent?.objectives)
+      ? editingEvent.objectives.join('\n')
+      : '1. Understand real-world enterprise architectures\n2. Bridge textbook theory with production software practices',
+    outcomes: Array.isArray(editingEvent?.outcomes)
+      ? editingEvent.outcomes.join('\n')
+      : '1. Students will grasp modern industry deployment pipelines\n2. Familiarize with quality and security audit protocols',
+    mappedPos: editingEvent?.mappedPos || ['PO1', 'PO3', 'PO5', 'PSO1'],
     // Category specific
     internshipCompany: '',
     labRequirements: '',
     handsOnPrerequisites: ''
-  });
+  }));
 
   const [errors, setErrors] = useState({});
 
   const handleChange = (e) => {
     const { name, value } = e.target;
     setFormData(prev => ({ ...prev, [name]: value }));
+    if (errors[name]) {
+      setErrors(prev => ({ ...prev, [name]: '' }));
+    }
   };
 
   const handleCheckboxChange = (field, item) => {
@@ -66,23 +75,67 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!formData.title.trim()) {
-      setErrors({ title: 'Event title is required' });
+    const nextErrors = {};
+    if (!formData.title.trim()) nextErrors.title = 'Please enter an activity title.';
+    if (!formData.date) nextErrors.date = 'Please select an event date.';
+    if (!formData.venue.trim()) nextErrors.venue = 'Please enter a venue or meeting link.';
+    if (!formData.speakerName.trim()) nextErrors.speakerName = 'Please enter the speaker name.';
+    if (formData.speakerEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.speakerEmail.trim())) {
+      nextErrors.speakerEmail = 'Please enter a valid speaker email address.';
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
       return;
     }
-    if (!formData.speakerName.trim()) {
-      setErrors({ speakerName: 'Resource speaker name is required' });
+
+    const objectivesArray = formData.objectives.split('\n').map(s => s.trim()).filter(Boolean);
+    const outcomesArray = formData.outcomes.split('\n').map(s => s.trim()).filter(Boolean);
+
+    if (isEditMode && onUpdateEvent) {
+      const updatedEvent = {
+        ...editingEvent,
+        title: formData.title.trim(),
+        category: formData.category,
+        academicYear: formData.academicYear,
+        semester: formData.semester,
+        date: formData.date,
+        endDate: formData.endDate || null,
+        startTime: formData.startTime,
+        duration: formData.duration,
+        venue: formData.venue.trim(),
+        mode: formData.mode,
+        organizingBody: formData.organizingBody,
+        facultyCoordinator: formData.facultyCoordinator,
+        speaker: {
+          ...editingEvent.speaker,
+          name: formData.speakerName.trim(),
+          designation: formData.speakerDesignation || 'Industry Specialist',
+          organization: formData.speakerOrganization || 'Enterprise Tech',
+          email: formData.speakerEmail || '',
+          phone: formData.speakerPhone || '',
+          profile: formData.speakerProfile || editingEvent.speaker?.profile || ''
+        },
+        participants: {
+          ...editingEvent.participants,
+          targetYears: formData.targetYears.length > 0 ? formData.targetYears : ['SE', 'TE', 'BE'],
+          divisions: formData.divisions.length > 0 ? formData.divisions : ['Div A', 'Div B'],
+          expectedCount: parseInt(formData.expectedCount, 10) || 60
+        },
+        description: formData.description || editingEvent.description,
+        objectives: objectivesArray.length > 0 ? objectivesArray : ['Understand core industry practices'],
+        outcomes: outcomesArray.length > 0 ? outcomesArray : ['Students will apply modern concepts to real problems'],
+        mappedPos: formData.mappedPos
+      };
+      onUpdateEvent(updatedEvent);
       return;
     }
 
     const newId = `EVT-2026-${String(Math.floor(Math.random() * 900) + 100)}`;
-    
-    const objectivesArray = formData.objectives.split('\n').filter(s => s.trim().length > 0);
-    const outcomesArray = formData.outcomes.split('\n').filter(s => s.trim().length > 0);
 
     const newEvent = {
       id: newId,
-      title: formData.title,
+      title: formData.title.trim(),
       category: formData.category,
       academicYear: formData.academicYear,
       semester: formData.semester,
@@ -90,27 +143,27 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
       endDate: formData.endDate || null,
       startTime: formData.startTime,
       duration: formData.duration,
-      venue: formData.venue,
+      venue: formData.venue.trim(),
       mode: formData.mode,
       status: 'Scheduled',
       organizingBody: formData.organizingBody,
       facultyCoordinator: formData.facultyCoordinator,
       facultyCoordinatorId: currentUser.id,
-      activityCoordinator: 'Prof. Rajesh Verma',
-      adminSupervisor: 'Prof. Vaishnavi Chitragar',
+      activityCoordinator: 'Activity Coordinator',
+      adminSupervisor: 'Head of Department',
       speaker: {
-        name: formData.speakerName,
+        name: formData.speakerName.trim(),
         designation: formData.speakerDesignation || 'Industry Specialist',
-        organization: formData.speakerOrganization || 'Enterprise Tech',
-        email: formData.speakerEmail || 'speaker@tech.org',
-        phone: formData.speakerPhone || '+91 98000 12345',
-        profile: formData.speakerProfile || 'Domain specialist in software architecture and modern cloud ecosystems.',
-        photo: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80'
+        organization: formData.speakerOrganization || 'Organization',
+        email: formData.speakerEmail.trim(),
+        phone: formData.speakerPhone.trim(),
+        profile: formData.speakerProfile.trim() || 'Subject-matter expert for the departmental session.',
+        photo: ''
       },
       participants: {
-        targetYears: formData.targetYears,
-        divisions: formData.divisions,
-        expectedCount: parseInt(formData.expectedCount) || 60,
+        targetYears: formData.targetYears.length > 0 ? formData.targetYears : ['SE', 'TE', 'BE'],
+        divisions: formData.divisions.length > 0 ? formData.divisions : ['Div A', 'Div B'],
+        expectedCount: parseInt(formData.expectedCount, 10) || 60,
         actualAttended: 0
       },
       description: formData.description || 'Comprehensive interactive academic activity designed to impart industrial perspective and technical rigor.',
@@ -137,10 +190,12 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <Sparkles size={20} color="var(--brand-maroon)" />
-            <h2 style={{ fontSize: '1.4rem', color: '#111827', fontWeight: 800 }}>Create New Academic Activity / Event</h2>
+            <h2 style={{ fontSize: '1.4rem', color: '#111827', fontWeight: 800 }}>
+              {isEditMode ? 'Edit Activity Details' : 'Add New Activity'}
+            </h2>
           </div>
           <p style={{ fontSize: '0.825rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-            Enter details once. Eventra automatically generates the Flyer, Invitation Letter, Attendance Sheet, Report, and Thank-You Letter.
+            Enter the event details once. Eventra will create the Flyer, Invitation Letter, Attendance Sheet, Activity Report, and Thank-You Letter for you.
           </p>
         </div>
         <span className="badge badge-maroon">Coordinator: {currentUser.name}</span>
@@ -150,16 +205,16 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
         {/* Basic Event Information */}
         <div style={{ marginBottom: '1.75rem' }}>
           <h3 style={{ fontSize: '1rem', color: 'var(--brand-maroon)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700 }}>
-            <BookOpen size={16} /> 1. Event Identification & Category
+            <BookOpen size={16} /> 1. Basic Details
           </h3>
           
           <div className="form-group">
-            <label className="form-label">Activity / Event Title *</label>
+            <label className="form-label">Activity Title *</label>
             <input 
               type="text" 
               name="title" 
               className="form-input" 
-              placeholder="e.g. Masterclass: Real-Time Stream Processing with Apache Kafka"
+              placeholder="e.g. Guest Lecture on Real-Time Data Processing"
               value={formData.title}
               onChange={handleChange}
               required
@@ -169,7 +224,7 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
 
           <div className="grid-3">
             <div className="form-group">
-              <label className="form-label">Activity Category</label>
+              <label className="form-label">Activity Type</label>
               <select name="category" className="form-select" value={formData.category} onChange={handleChange}>
                 <option value="Expert Session">Expert Session / Guest Lecture</option>
                 <option value="Workshop">Hands-on Technical Workshop</option>
@@ -201,12 +256,12 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
         {/* Date, Time & Venue */}
         <div style={{ marginBottom: '1.75rem' }}>
           <h3 style={{ fontSize: '1rem', color: 'var(--brand-maroon)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700 }}>
-            <Calendar size={16} /> 2. Schedule, Timing & Location
+            <Calendar size={16} /> 2. Date, Time &amp; Venue
           </h3>
 
           <div className="grid-4">
             <div className="form-group">
-              <label className="form-label">Event Date *</label>
+              <label className="form-label">Date *</label>
               <input type="date" name="date" className="form-input" value={formData.date} onChange={handleChange} required />
             </div>
 
@@ -237,7 +292,7 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Organizing Body / Student Chapter</label>
+              <label className="form-label">Organizing Group / Club</label>
               <input type="text" name="organizingBody" className="form-input" placeholder="e.g. ACES / CSI Student Branch" value={formData.organizingBody} onChange={handleChange} />
             </div>
           </div>
@@ -246,7 +301,7 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
         {/* Resource Person / Speaker Details */}
         <div style={{ marginBottom: '1.75rem' }}>
           <h3 style={{ fontSize: '1rem', color: 'var(--brand-maroon)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700 }}>
-            <User size={16} /> 3. Resource Person / Guest Details
+            <User size={16} /> 3. Guest Speaker Details
           </h3>
 
           <div className="grid-3">
@@ -265,12 +320,12 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Designation</label>
+              <label className="form-label">Role / Designation</label>
               <input type="text" name="speakerDesignation" className="form-input" placeholder="e.g. Principal Consultant" value={formData.speakerDesignation} onChange={handleChange} />
             </div>
 
             <div className="form-group">
-              <label className="form-label">Organization / Company</label>
+              <label className="form-label">Company / Organization</label>
               <input type="text" name="speakerOrganization" className="form-input" placeholder="e.g. Deloitte Pune / Red Hat" value={formData.speakerOrganization} onChange={handleChange} />
             </div>
           </div>
@@ -288,11 +343,11 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Speaker Profile / Brief Bio</label>
+            <label className="form-label">Short Bio</label>
             <textarea 
               name="speakerProfile" 
               className="form-textarea" 
-              placeholder="Highlight years of industry expertise, domains, patent portfolio, or past roles..."
+              placeholder="Write a short introduction about the speaker's experience and role..."
               value={formData.speakerProfile} 
               onChange={handleChange} 
             />
@@ -303,13 +358,13 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
         {formData.category === 'Internship' && (
           <div style={{ 
             marginBottom: '1.75rem', 
-            background: 'rgba(6, 182, 212, 0.08)', 
-            border: '1px solid rgba(6, 182, 212, 0.25)', 
+            background: 'var(--brand-mustard-light)', 
+            border: '1px solid var(--brand-mustard-border)', 
             padding: '1.25rem', 
             borderRadius: 'var(--radius-md)' 
           }}>
-            <h4 style={{ fontSize: '0.9rem', color: '#06b6d4', marginBottom: '0.75rem' }}>
-              Internship Specific Fields:
+            <h4 style={{ fontSize: '0.9rem', color: 'var(--brand-maroon-hover)', marginBottom: '0.75rem' }}>
+              Internship Details:
             </h4>
             <div className="grid-2">
               <div className="form-group">
@@ -317,7 +372,7 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
                 <input type="date" name="endDate" className="form-input" value={formData.endDate} onChange={handleChange} />
               </div>
               <div className="form-group">
-                <label className="form-label">Collaborating Industry / Lab</label>
+                <label className="form-label">Company / Lab Name</label>
                 <input type="text" name="internshipCompany" className="form-input" placeholder="e.g. CAAI Research Labs" value={formData.internshipCompany} onChange={handleChange} />
               </div>
             </div>
@@ -327,21 +382,21 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
         {formData.category === 'Workshop' && (
           <div style={{ 
             marginBottom: '1.75rem', 
-            background: 'rgba(99, 102, 241, 0.08)', 
-            border: '1px solid rgba(99, 102, 241, 0.25)', 
+            background: 'var(--brand-maroon-light)', 
+            border: '1px solid var(--brand-maroon-border)', 
             padding: '1.25rem', 
             borderRadius: 'var(--radius-md)' 
           }}>
-            <h4 style={{ fontSize: '0.9rem', color: '#818cf8', marginBottom: '0.75rem' }}>
-              Workshop Hands-on Prerequisites:
+            <h4 style={{ fontSize: '0.9rem', color: 'var(--brand-maroon)', marginBottom: '0.75rem' }}>
+              Workshop Requirements:
             </h4>
             <div className="grid-2">
               <div className="form-group">
-                <label className="form-label">Software / Environment Setup</label>
+                <label className="form-label">Software / Tools Needed</label>
                 <input type="text" name="labRequirements" className="form-input" placeholder="e.g. Docker Desktop, Minikube, VS Code" value={formData.labRequirements} onChange={handleChange} />
               </div>
               <div className="form-group">
-                <label className="form-label">Pre-requisite Courses</label>
+                <label className="form-label">Topics Students Should Know</label>
                 <input type="text" name="handsOnPrerequisites" className="form-input" placeholder="e.g. Linux Basics, Computer Networks" value={formData.handsOnPrerequisites} onChange={handleChange} />
               </div>
             </div>
@@ -351,12 +406,12 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
         {/* Target Students & Objectives */}
         <div style={{ marginBottom: '1.75rem' }}>
           <h3 style={{ fontSize: '1rem', color: 'var(--brand-maroon)', marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.4rem', fontWeight: 700 }}>
-            <Users size={16} /> 4. Participants, Objectives & POs
+            <Users size={16} /> 4. Students, Goals &amp; Outcomes
           </h3>
 
           <div className="grid-2">
             <div className="form-group">
-              <label className="form-label">Target Classes (Select all that apply)</label>
+              <label className="form-label">Classes Attending</label>
               <div style={{ display: 'flex', gap: '1rem', marginTop: '0.4rem' }}>
                 {['SE', 'TE', 'BE'].map(yr => (
                   <label key={yr} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', fontSize: '0.85rem' }}>
@@ -372,7 +427,7 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Target Divisions</label>
+              <label className="form-label">Divisions</label>
               <div style={{ display: 'flex', gap: '1rem', marginTop: '0.4rem' }}>
                 {['Div A', 'Div B'].map(div => (
                   <label key={div} style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', fontSize: '0.85rem' }}>
@@ -389,7 +444,7 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Program Objectives (One per line)</label>
+            <label className="form-label">Activity Objectives (One per line)</label>
             <textarea 
               name="objectives" 
               className="form-textarea" 
@@ -400,7 +455,7 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Expected Learning Outcomes (One per line)</label>
+            <label className="form-label">What Students Will Learn (One per line)</label>
             <textarea 
               name="outcomes" 
               className="form-textarea" 
@@ -418,7 +473,7 @@ export function EventForm({ currentUser, onSaveEvent, onCancel }) {
           </button>
           <button type="submit" className="btn btn-primary btn-lg">
             <Sparkles size={18} />
-            Save Event & Generate All Documents
+            {isEditMode ? 'Save Changes' : 'Save & Create Documents'}
           </button>
         </div>
       </form>

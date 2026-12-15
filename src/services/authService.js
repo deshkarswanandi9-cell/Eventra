@@ -1,5 +1,4 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { INITIAL_USERS } from '../data/mockData';
 
 export const dbRoleToUIRole = (dbRole) => {
   if (dbRole === 'admin') return 'Admin';
@@ -13,72 +12,84 @@ export const uiRoleToDbRole = (uiRole) => {
   return 'faculty_coordinator';
 };
 
+function clearLocalSessionCache() {
+  try {
+    const keysToRemove = [
+      'eventra_auth',
+      'eventra_user_id',
+      'eventra_users',
+      'eventra_events',
+      'eventra_notifications',
+      'eventra_audit',
+      'eventra_attendance_records',
+      'eventra_registrations'
+    ];
+    keysToRemove.forEach((key) => {
+      localStorage.removeItem(key);
+    });
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.clear();
+    }
+  } catch {
+    // Ignore storage access restrictions
+  }
+}
+
 export const authService = {
   isConfigured: isSupabaseConfigured,
 
   async signIn(email, password) {
-    if (!isSupabaseConfigured) {
-      // Demo / offline fallback
-      const found = INITIAL_USERS.find(u => u.email.toLowerCase() === email.trim().toLowerCase());
-      if (!found) {
-        throw new Error('No coordinator found with this institutional email address.');
-      }
-      if (found.password && password !== found.password && password !== 'eventra123') {
-        throw new Error(`Incorrect password. (Tip: Demo password for ${found.name} is "${found.password}")`);
-      }
-      return { user: found, profile: found };
+    if (!isSupabaseConfigured || !supabase) {
+      throw new Error('Authentication service is unavailable. Please configure backend connection.');
     }
 
     const { data, error } = await supabase.auth.signInWithPassword({
       email: email.trim(),
-      password: password.trim(),
+      password: password
     });
 
     if (error) {
       throw error;
     }
 
-    // Fetch profile
+    if (!data?.user?.id) {
+      throw new Error('Unable to verify authenticated user session.');
+    }
+
+    // Fetch authoritative role and profile from database (never trust client metadata alone)
     const profile = await this.fetchProfile(data.user.id);
+    if (!profile) {
+      await supabase.auth.signOut();
+      throw new Error('Your account profile could not be verified. Contact the department administrator.');
+    }
+
     return {
       user: data.user,
-      profile: profile || {
-        id: data.user.id,
-        name: data.user.user_metadata?.full_name || email.split('@')[0],
-        email: data.user.email,
-        role: dbRoleToUIRole(data.user.user_metadata?.role || 'faculty_coordinator'),
-        department: data.user.user_metadata?.department || 'Computer Engineering',
-        avatar: data.user.user_metadata?.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      }
+      profile
     };
   },
 
-  async signUp(email, password, { fullName, role = 'Faculty Coordinator', department = 'Computer Engineering', designation = 'Assistant Professor' }) {
+  async signUp(email, password, { fullName, name, department = 'Computer Engineering', designation = 'Assistant Professor' }) {
     if (!isSupabaseConfigured || !supabase) {
-      // Demo / offline fallback
-      const newUser = {
-        id: `usr_${Date.now()}`,
-        name: fullName || email.split('@')[0],
-        email: email.trim(),
-        role: role,
-        department,
-        designation,
-        password,
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
-      };
-      return { user: newUser, profile: newUser };
+      throw new Error('Registration service is unavailable. Please configure backend connection.');
     }
 
+    const resolvedName = (fullName || name || email.split('@')[0]).trim();
+    if (!resolvedName) {
+      throw new Error('Full name is required.');
+    }
+
+    // Always self-register with least-privileged Faculty Coordinator role;
+    // elevated roles (Admin / Activity Coordinator) must be granted server-side.
     const { data, error } = await supabase.auth.signUp({
       email: email.trim(),
-      password: password.trim(),
+      password,
       options: {
         data: {
-          full_name: fullName,
-          role: uiRoleToDbRole(role),
-          department,
-          designation,
-          avatar_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
+          full_name: resolvedName,
+          role: 'faculty_coordinator',
+          department: department.trim() || 'Computer Engineering',
+          designation: designation.trim() || 'Assistant Professor'
         }
       }
     });
@@ -88,71 +99,107 @@ export const authService = {
     }
 
     let profile = null;
-    if (data.user?.id) {
+    if (data.user?.id && data.session) {
       profile = await this.fetchProfile(data.user.id);
     }
 
     return {
       user: data.user,
-      profile: profile || {
-        id: data.user?.id,
-        name: fullName,
-        email: data.user?.email || email,
-        role: role,
-        department,
-        designation,
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'
-      }
+      requiresEmailConfirmation: !data.session,
+      profile
     };
   },
 
-  async signOut() {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.auth.signOut();
+  async resetPassword(email) {
+    if (!isSupabaseConfigured || !supabase) {
+      throw new Error('Authentication service is unavailable.');
     }
-    localStorage.removeItem('eventra_auth');
-    localStorage.removeItem('eventra_user_id');
+    const cleanEmail = (email || '').trim();
+    if (!cleanEmail) {
+      throw new Error('Please enter your college email address first.');
+    }
+    const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
+    const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, { redirectTo });
+    if (error) {
+      throw error;
+    }
+  },
+
+  async signOut() {
+    clearLocalSessionCache();
+    if (isSupabaseConfigured && supabase) {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        throw error;
+      }
+    }
   },
 
   async fetchProfile(userId) {
-    if (!isSupabaseConfigured || !supabase) return null;
+    if (!isSupabaseConfigured || !supabase || !userId) return null;
 
-    try {
-      const { data, error } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .single();
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, full_name, email, role, department, designation, avatar_url, phone')
+      .eq('id', userId)
+      .single();
 
-      if (error || !data) return null;
-
-      return {
-        id: data.id,
-        name: data.full_name,
-        email: data.email,
-        role: dbRoleToUIRole(data.role),
-        department: data.department,
-        designation: data.designation,
-        avatar: data.avatar_url,
-        phone: data.phone,
-      };
-    } catch {
+    if (error || !data) {
       return null;
     }
+
+    return {
+      id: data.id,
+      name: data.full_name,
+      email: data.email,
+      role: dbRoleToUIRole(data.role),
+      department: data.department,
+      designation: data.designation || 'Faculty',
+      avatar: data.avatar_url || null,
+      phone: data.phone || ''
+    };
+  },
+
+  async fetchAllProfiles() {
+    if (!isSupabaseConfigured || !supabase) {
+      throw new Error('Backend service is unavailable.');
+    }
+
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, full_name, email, role, department, designation, avatar_url')
+      .order('full_name', { ascending: true });
+
+    if (error) throw error;
+
+    return (data || []).map((p) => ({
+      id: p.id,
+      name: p.full_name,
+      email: p.email,
+      role: dbRoleToUIRole(p.role),
+      department: p.department,
+      designation: p.designation || 'Faculty',
+      avatar: p.avatar_url || null
+    }));
   },
 
   async getCurrentSession() {
     if (!isSupabaseConfigured || !supabase) return null;
-    const { data: { session } } = await supabase.auth.getSession();
-    return session;
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    return data?.session || null;
   },
 
   onAuthStateChange(callback) {
     if (!isSupabaseConfigured || !supabase) return () => {};
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      if (session?.user) {
+      if (session?.user?.id) {
         const profile = await this.fetchProfile(session.user.id);
-        callback(event, session, profile);
+        if (profile) {
+          callback(event, session, profile);
+        } else {
+          callback('SIGNED_OUT', null, null);
+        }
       } else {
         callback(event, null, null);
       }

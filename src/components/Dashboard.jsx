@@ -26,6 +26,7 @@ export function Dashboard({
   events, 
   onNavigate, 
   onSelectEvent,
+  onEditEvent,
   onOpenNotifications,
   pendingApprovalsCount
 }) {
@@ -37,28 +38,33 @@ export function Dashboard({
   const isAdmin = currentUser.role === 'Admin';
 
   // Real Database Data Calculations
-  const myEvents = isFaculty 
-    ? events.filter(e => e.facultyCoordinator.toLowerCase().includes((currentUser.name || '').toLowerCase().split(' ').pop() || ''))
+  const myEvents = isFaculty
+    ? events.filter(e =>
+        e.facultyCoordinatorId === currentUser.id ||
+        (e.facultyCoordinator || '').toLowerCase() === (currentUser.name || '').toLowerCase()
+      )
     : events;
 
-  const totalEventsCount = events.length;
-  const completedEvents = events.filter(e => e.status === 'Completed');
-  const upcomingEvents = events.filter(e => e.status === 'Scheduled' || new Date(e.date) >= new Date());
-  
-  const overdueEvents = events.filter(e => 
+  const baseEvents = isFaculty ? myEvents : events;
+  const totalEventsCount = baseEvents.length;
+  const completedEvents = baseEvents.filter(e => e.status === 'Completed');
+  const upcomingEvents = baseEvents.filter(e => e.status !== 'Completed' && (e.status === 'Scheduled' || new Date(e.date) >= new Date()));
+
+  const overdueEvents = baseEvents.filter(e =>
     e.status === 'Documents Overdue' || e.documents?.activityReport?.status?.includes('Overdue')
   );
 
-  const pendingDocsCount = events.filter(e => 
+  const pendingDocsCount = baseEvents.filter(e =>
     Object.values(e.documents || {}).some(d => !d.generated || d.status?.includes('Draft') || d.status?.includes('Pending'))
   ).length;
 
   // Filtered Events for the Table
-  const displayEvents = (isFaculty ? (myEvents.length > 0 ? myEvents : events) : events).filter(e => {
-    const matchSearch = e.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                        e.speaker.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                        e.facultyCoordinator.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                        e.id.toLowerCase().includes(searchTerm.toLowerCase());
+  const displayEvents = baseEvents.filter(e => {
+    const q = searchTerm.toLowerCase();
+    const matchSearch = (e.title || '').toLowerCase().includes(q) ||
+                        (e.speaker?.name || '').toLowerCase().includes(q) ||
+                        (e.facultyCoordinator || '').toLowerCase().includes(q) ||
+                        (e.id || '').toLowerCase().includes(q);
     const matchCat = selectedCategory === 'ALL' || e.category === selectedCategory;
     return matchSearch && matchCat;
   });
@@ -79,7 +85,7 @@ export function Dashboard({
               <span className={`badge ${
                 isAdmin ? 'badge-mustard' : isActivityCoord ? 'badge-info' : 'badge-maroon'
               }`} style={{ fontWeight: 700 }}>
-                {currentUser.role} Workspace
+                {currentUser.role} Dashboard
               </span>
               <span style={{ fontSize: '0.785rem', color: 'var(--text-subtle)' }}>
                 Academic Year 2026-2027 • Department of Computer Engineering
@@ -91,9 +97,9 @@ export function Dashboard({
             </h1>
 
             <p style={{ fontSize: '0.875rem', color: 'var(--text-muted)', marginTop: '0.35rem', maxWidth: '720px', lineHeight: 1.5 }}>
-              {isAdmin && "Department Administrative Portal: Real-time oversight of college activities, documentation completion rates, faculty compliance, and NAAC/NBA accreditation dossier verification."}
-              {isActivityCoord && "Activity Coordination Portal: Monitor departmental event lifecycles, attendance sheet verification, document checklist completion, and automated reminder tracking."}
-              {isFaculty && "Faculty Coordinator Workspace: Create accredited activities with single-point data entry, auto-generate official flyers, letters, reports, and process attendance sheets into multi-page PDFs."}
+              {isAdmin && "Review submitted documents, monitor all department activities, and check NBA/NAAC readiness."}
+              {isActivityCoord && "Track event progress, check missing attendance or reports, and send reminders to faculty."}
+              {isFaculty && "Add new activities, create official flyers and letters, and upload signed attendance sheets."}
             </p>
           </div>
 
@@ -106,14 +112,14 @@ export function Dashboard({
                   className="btn btn-primary"
                 >
                   <PlusCircle size={17} />
-                  Create New Event
+                  Add Event
                 </button>
                 <button 
                   onClick={() => onNavigate('documents')}
                   className="btn btn-secondary"
                 >
                   <FileText size={17} />
-                  Document Centre
+                  My Documents
                 </button>
               </>
             )}
@@ -125,14 +131,14 @@ export function Dashboard({
                   className="btn btn-primary"
                 >
                   <CheckSquare size={17} />
-                  Open Lifecycle Tracker
+                  Manage Activities
                 </button>
                 <button 
                   onClick={() => onNavigate('documents')}
                   className="btn btn-secondary"
                 >
                   <FileText size={17} />
-                  Inspect Documents
+                  View Documents
                 </button>
               </>
             )}
@@ -144,14 +150,14 @@ export function Dashboard({
                   className="btn btn-primary"
                 >
                   <ShieldCheck size={17} />
-                  Approvals Queue ({pendingApprovalsCount})
+                  Review Queue ({pendingApprovalsCount})
                 </button>
                 <button 
                   onClick={() => onNavigate('tracker')}
                   className="btn btn-secondary"
                 >
                   <CheckSquare size={17} />
-                  Department Tracker
+                  Manage Activities
                 </button>
               </>
             )}
@@ -169,17 +175,17 @@ export function Dashboard({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              {isFaculty ? 'My Activities' : 'Total Events'}
+              {isFaculty ? 'My Activities' : 'Total Activities'}
             </span>
             <div style={{ padding: '0.4rem', borderRadius: '6px', background: 'var(--brand-maroon-light)' }}>
               <Calendar size={18} color="var(--brand-maroon)" />
             </div>
           </div>
           <div style={{ fontSize: '2rem', fontWeight: 800, marginTop: '0.4rem', color: '#111827' }}>
-            {isFaculty ? (myEvents.length > 0 ? myEvents.length : totalEventsCount) : totalEventsCount}
+            {totalEventsCount}
           </div>
           <div style={{ fontSize: '0.75rem', color: 'var(--brand-maroon)', marginTop: '0.35rem', fontWeight: 600 }}>
-            {completedEvents.length} Completed • {upcomingEvents.length} Scheduled
+            {completedEvents.length} Completed • {upcomingEvents.length} Upcoming
           </div>
         </div>
 
@@ -191,7 +197,7 @@ export function Dashboard({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              {isAdmin ? 'Pending Approvals' : isActivityCoord ? 'Pending Submissions' : 'Documentation In Progress'}
+              {isAdmin ? 'Waiting for Review' : isActivityCoord ? 'Not Yet Submitted' : 'Documents In Progress'}
             </span>
             <div style={{ padding: '0.4rem', borderRadius: '6px', background: 'var(--warning-bg)' }}>
               <Clock size={18} color="var(--warning)" />
@@ -201,7 +207,7 @@ export function Dashboard({
             {isAdmin ? pendingApprovalsCount : pendingDocsCount}
           </div>
           <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: '0.35rem', fontWeight: 600 }}>
-            {isAdmin ? 'Awaiting Department Head sign-off' : 'Awaiting complete 5-doc dossier'}
+            {isAdmin ? 'Waiting for Admin approval' : 'Still missing some documents'}
           </div>
         </div>
 
@@ -213,7 +219,7 @@ export function Dashboard({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              Overdue Documentation
+              Overdue Documents
             </span>
             <div style={{ padding: '0.4rem', borderRadius: '6px', background: 'var(--danger-bg)' }}>
               <AlertTriangle size={18} color="var(--danger)" />
@@ -223,7 +229,7 @@ export function Dashboard({
             {overdueEvents.length}
           </div>
           <div style={{ fontSize: '0.75rem', color: '#dc2626', marginTop: '0.35rem', fontWeight: 600 }}>
-            {overdueEvents.length > 0 ? 'Follow-up reminders required' : 'All submissions on track'}
+            {overdueEvents.length > 0 ? 'Reminders need to be sent' : 'Everything is on time'}
           </div>
         </div>
 
@@ -235,7 +241,7 @@ export function Dashboard({
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-subtle)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-              NAAC / NBA Archived
+              Completed Activities
             </span>
             <div style={{ padding: '0.4rem', borderRadius: '6px', background: 'var(--success-bg)' }}>
               <Award size={18} color="var(--success)" />
@@ -245,13 +251,13 @@ export function Dashboard({
             {completedEvents.length}
           </div>
           <div style={{ fontSize: '0.75rem', color: '#059669', marginTop: '0.35rem', fontWeight: 600 }}>
-            100% Verified Digital Dossiers
+            Saved in Past Activities
           </div>
         </div>
       </div>
 
       {/* Main Content Layout: Event List & Documentation Summary */}
-      <div style={{ display: 'grid', gridTemplateColumns: '2.5fr 1fr', gap: '1.5rem' }}>
+      <div className="dashboard-main-grid">
         {/* Left Column: Events Table & Search */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           {/* Filter & Search Bar (Reference Styled Card) */}
@@ -261,7 +267,7 @@ export function Dashboard({
                 <Search size={16} color="var(--text-subtle)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
                 <input
                   type="text"
-                  placeholder="Search events by title, speaker, ID or coordinator..."
+                  placeholder="Search by activity name, speaker, ID, or coordinator..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="form-input"
@@ -292,18 +298,18 @@ export function Dashboard({
             <table className="custom-table">
               <thead>
                 <tr>
-                  <th style={{ width: '38%' }}>Event & Activity Details</th>
+                  <th style={{ width: '38%' }}>Activity Details</th>
                   <th style={{ width: '18%' }}>Coordinator</th>
-                  <th style={{ width: '16%' }}>Date & Time</th>
+                  <th style={{ width: '16%' }}>Date &amp; Time</th>
                   <th style={{ width: '14%', textAlign: 'center' }}>Status</th>
-                  <th style={{ width: '14%', textAlign: 'right' }}>Actions</th>
+                  <th style={{ width: '14%', textAlign: 'right' }}>Action</th>
                 </tr>
               </thead>
               <tbody>
                 {displayEvents.length === 0 ? (
                   <tr>
                     <td colSpan={5} style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-subtle)' }}>
-                      No events matching your search or filters.
+                      {baseEvents.length === 0 ? 'No activities available' : 'No activities found. Try changing your search or filter.'}
                     </td>
                   </tr>
                 ) : (
@@ -320,7 +326,7 @@ export function Dashboard({
                             {evt.title}
                           </div>
                           <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                            Speaker: <strong>{evt.speaker.name}</strong> ({evt.speaker.organization})
+                            Speaker: <strong>{evt.speaker?.name || 'TBA'}</strong>{evt.speaker?.organization ? ` (${evt.speaker.organization})` : ''}
                           </div>
                         </td>
 
@@ -353,15 +359,26 @@ export function Dashboard({
                         </td>
 
                         <td style={{ textAlign: 'right' }}>
-                          <button
-                            onClick={() => onSelectEvent(evt.id)}
-                            className="btn btn-secondary btn-sm"
-                            style={{ gap: '0.35rem' }}
-                            title="Open Document Centre"
-                          >
-                            <FileText size={13} />
-                            Documents
-                          </button>
+                          <div style={{ display: 'inline-flex', gap: '0.4rem', justifyContent: 'flex-end' }}>
+                            {(isFaculty || isAdmin) && onEditEvent && (
+                              <button
+                                onClick={() => onEditEvent(evt)}
+                                className="btn btn-secondary btn-sm"
+                                title="Edit Activity Details"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            <button
+                              onClick={() => onSelectEvent(evt.id)}
+                              className="btn btn-secondary btn-sm"
+                              style={{ gap: '0.35rem' }}
+                              title="Open My Documents"
+                            >
+                              <FileText size={13} />
+                              View
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -378,71 +395,71 @@ export function Dashboard({
           <div className="card" style={{ borderLeft: '4px solid var(--brand-maroon)' }}>
             <h3 style={{ fontSize: '1rem', color: 'var(--brand-maroon)', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <GraduationCap size={18} />
-              NAAC / NBA Accreditation
+              NBA &amp; NAAC Ready
             </h3>
             <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)', lineHeight: 1.5 }}>
-              All generated flyers, letters, attendance records, and reports adhere to SPPU and NBA Criterion guidelines with automated Program Outcome (PO) mapping.
+              Every flyer, letter, attendance sheet, and report follows SPPU and NBA/NAAC guidelines with PO/PSO mapping.
             </p>
             <div style={{ marginTop: '0.75rem', display: 'flex', flexDirection: 'column', gap: '0.4rem', fontSize: '0.75rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#065f46' }}>
-                <CheckCircle2 size={14} /> Instant 5-Document Suite
+                <CheckCircle2 size={14} /> 5 Ready-to-Use Documents
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#065f46' }}>
-                <CheckCircle2 size={14} /> Attendance Photo-to-PDF Scanner
+                <CheckCircle2 size={14} /> Attendance Photo-to-PDF Tool
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#065f46' }}>
-                <CheckCircle2 size={14} /> Tamper-proof Supabase Storage
+                <CheckCircle2 size={14} /> Safe Cloud Storage
               </div>
             </div>
           </div>
 
           {/* Quick Photo-to-PDF Banner */}
-          <div className="card" style={{ background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+          <div className="card" style={{ background: 'var(--bg-app)', border: '1px solid var(--border-subtle)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem' }}>
               <div style={{ padding: '0.35rem', borderRadius: '6px', background: 'var(--brand-maroon-light)' }}>
                 <Camera size={18} color="var(--brand-maroon)" />
               </div>
               <h4 style={{ fontSize: '0.925rem', fontWeight: 700, color: '#111827' }}>
-                Attendance Photo Scanner
+                Attendance Photo Tool
               </h4>
             </div>
             <p style={{ fontSize: '0.785rem', color: 'var(--text-muted)', lineHeight: 1.4, marginBottom: '0.75rem' }}>
-              Upload signed attendance sheet photos directly. Contrast-enhance, rotate, crop, and convert into official multipage PDFs.
+              Upload photos of signed attendance sheets, adjust or crop them, and create one clean PDF.
             </p>
             <button
               onClick={() => onNavigate('documents')}
               className="btn btn-outline-primary btn-sm"
               style={{ width: '100%' }}
             >
-              Launch Attendance Scanner
+              Open Attendance Tool
             </button>
           </div>
 
           {/* 5-Step Documentation Workflow Indicator */}
           <div className="card">
             <h4 style={{ fontSize: '0.9rem', fontWeight: 700, marginBottom: '0.75rem', color: '#111827' }}>
-              Event Lifecycle Progress
+              Activity Steps
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', fontSize: '0.785rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                 <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: 'var(--brand-maroon)', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.7rem', fontWeight: 700 }}>1</div>
-                <span>Create Activity Proposal</span>
+                <span>Add activity details</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                 <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: 'var(--brand-maroon)', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.7rem', fontWeight: 700 }}>2</div>
-                <span>Generate Flyer & Invitation</span>
+                <span>Create Flyer &amp; Invitation</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                 <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: 'var(--brand-maroon)', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.7rem', fontWeight: 700 }}>3</div>
-                <span>Conduct Event & Scan Attendance</span>
+                <span>Hold event &amp; upload attendance</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                 <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: 'var(--brand-maroon)', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.7rem', fontWeight: 700 }}>4</div>
-                <span>Generate Report & Thank You Letter</span>
+                <span>Create Report &amp; Thank-You Letter</span>
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                 <div style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#059669', color: '#ffffff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.7rem', fontWeight: 700 }}>5</div>
-                <span>Admin Approval & Dossier Archive</span>
+                <span>Admin review &amp; save to Past Activities</span>
               </div>
             </div>
           </div>

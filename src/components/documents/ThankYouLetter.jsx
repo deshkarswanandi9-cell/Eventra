@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Printer, Edit3, Check } from 'lucide-react';
+import { CollegeHeader } from '../CollegeHeader';
 
 export function ThankYouLetter({ event, onPrint }) {
   const [isEditing, setIsEditing] = useState(false);
-  const [refNo, setRefNo] = useState(event.documents.thankYouLetter?.refNo || 'CO/TY/2026/042');
-  const [letterDate, setLetterDate] = useState('2026-09-20');
+  const [refNo, setRefNo] = useState(event.documents?.thankYouLetter?.refNo || 'CO/TY/2026/042');
+  const [letterDate, setLetterDate] = useState(event.date || new Date().toISOString().split('T')[0]);
   const [customGratitude, setCustomGratitude] = useState(
     'Your lucid explanations, real-world case scenarios from industry, and patient interaction during the student Q&A received unanimous praise and elevated the academic ambiance of our department.'
   );
@@ -16,7 +17,7 @@ export function ThankYouLetter({ event, onPrint }) {
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        background: '#151e30',
+        background: '#ffffff',
         padding: '0.75rem 1.25rem',
         borderRadius: 'var(--radius-md)',
         border: '1px solid var(--border-subtle)',
@@ -29,16 +30,16 @@ export function ThankYouLetter({ event, onPrint }) {
             className={`btn btn-sm ${isEditing ? 'btn-success' : 'btn-secondary'}`}
           >
             {isEditing ? <Check size={15} /> : <Edit3 size={15} />}
-            {isEditing ? 'Done Editing' : 'Customize Appreciation'}
+            {isEditing ? 'Save Changes' : 'Edit Letter'}
           </button>
           <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            Status: <span className="badge badge-success">Official Template</span>
+            Status: <span className="badge badge-success">Ready</span>
           </span>
         </div>
 
         <button onClick={onPrint} className="btn btn-primary btn-sm">
           <Printer size={15} />
-          Print / Save PDF
+          Print / Download PDF
         </button>
       </div>
 
@@ -60,45 +61,13 @@ export function ThankYouLetter({ event, onPrint }) {
           position: 'relative'
         }}
       >
-        {/* Letterhead Header */}
-        <div style={{
-          textAlign: 'center',
-          borderBottom: '2px solid #0f172a',
-          paddingBottom: '1.25rem',
-          marginBottom: '1.75rem'
-        }}>
-          <div style={{
-            fontSize: '15pt',
-            fontWeight: 'bold',
-            letterSpacing: '1px',
-            textTransform: 'uppercase',
-            color: '#0f172a'
-          }}>
-            COLLEGE OF ENGINEERING & TECHNOLOGY
-          </div>
-          <div style={{
-            fontSize: '10pt',
-            color: '#475569',
-            margin: '2px 0'
-          }}>
-            (Approved by AICTE, New Delhi & Affiliated to State Technological University | NAAC 'A+' Accredited)
-          </div>
-          <div style={{
-            fontSize: '13pt',
-            fontWeight: 'bold',
-            color: '#1e3a8a',
-            marginTop: '4px',
-            textTransform: 'uppercase'
-          }}>
-            DEPARTMENT OF COMPUTER ENGINEERING
-          </div>
-          <div style={{
-            fontSize: '9pt',
-            color: '#64748b'
-          }}>
-            Campus Knowledge City, Sector 4, Tech Park Road • Email: hod.comp@engg.edu • Web: www.engg.edu
-          </div>
-        </div>
+        {/* Official RSCOE Letterhead Header */}
+        <CollegeHeader
+          variant="document"
+          showDivider
+          dividerColor="#803737"
+          style={{ marginBottom: '1.75rem' }}
+        />
 
         {/* Reference & Date Line */}
         <div style={{

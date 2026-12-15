@@ -19,6 +19,7 @@ export function Tracker({
   events, 
   onSelectEvent, 
   onSendReminder,
+  onUpdateEventStatus,
   currentUser 
 }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -26,14 +27,17 @@ export function Tracker({
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [coordinatorFilter, setCoordinatorFilter] = useState('ALL');
 
+  const coordinatorOptions = [...new Set(events.map(e => e.facultyCoordinator).filter(Boolean))];
+
   // Filtered Events
   const filteredEvents = events.filter(e => {
-    const matchesSearch = e.title.toLowerCase().includes(searchTerm.toLowerCase()) || 
-                          e.speaker.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          e.id.toLowerCase().includes(searchTerm.toLowerCase());
+    const q = searchTerm.toLowerCase();
+    const matchesSearch = (e.title || '').toLowerCase().includes(q) ||
+                          (e.speaker?.name || '').toLowerCase().includes(q) ||
+                          (e.id || '').toLowerCase().includes(q);
     const matchesCat = categoryFilter === 'ALL' || e.category === categoryFilter;
     const matchesStatus = statusFilter === 'ALL' || e.status === statusFilter;
-    const matchesCoord = coordinatorFilter === 'ALL' || e.facultyCoordinator.includes(coordinatorFilter);
+    const matchesCoord = coordinatorFilter === 'ALL' || (e.facultyCoordinator || '').includes(coordinatorFilter);
     return matchesSearch && matchesCat && matchesStatus && matchesCoord;
   });
 
@@ -50,17 +54,23 @@ export function Tracker({
 
   const getDocStatusBadge = (doc) => {
     if (!doc || !doc.generated) {
-      return <span className="badge badge-neutral" style={{ fontSize: '0.6875rem' }}>Draft Pending</span>;
+      return <span className="badge badge-neutral" style={{ fontSize: '0.6875rem' }}>Not Started</span>;
     }
     const s = doc.status?.toLowerCase() || '';
     if (s.includes('approved')) {
       return <span className="badge badge-success" style={{ fontSize: '0.6875rem' }}>✓ Approved</span>;
     }
     if (s.includes('pending') || s.includes('review') || s.includes('submitted')) {
-      return <span className="badge badge-warning" style={{ fontSize: '0.6875rem' }}>In Review</span>;
+      return <span className="badge badge-warning" style={{ fontSize: '0.6875rem' }}>Waiting for Review</span>;
     }
     if (s.includes('overdue')) {
       return <span className="badge badge-danger" style={{ fontSize: '0.6875rem' }}>⚠ Overdue</span>;
+    }
+    if (s.includes('revision')) {
+      return <span className="badge badge-danger" style={{ fontSize: '0.6875rem' }}>Changes Needed</span>;
+    }
+    if (s.includes('reject')) {
+      return <span className="badge badge-danger" style={{ fontSize: '0.6875rem' }}>Rejected</span>;
     }
     return <span className="badge badge-info" style={{ fontSize: '0.6875rem' }}>{doc.status}</span>;
   };
@@ -72,15 +82,15 @@ export function Tracker({
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <CheckSquare size={24} color="var(--brand-maroon)" />
-            <h2 style={{ fontSize: '1.5rem', color: '#111827' }}>Activity Coordinator Lifecycle Tracker</h2>
+            <h2 style={{ fontSize: '1.5rem', color: '#111827' }}>Manage Activities</h2>
           </div>
           <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-            Monitor event documentation checklists, verify attendance submissions, and dispatch automated follow-up reminders.
+            Check document progress for each activity, verify attendance sheets, and send reminders when needed.
           </p>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <span className="badge badge-maroon" style={{ fontWeight: 600 }}>
-            Logged in as: {currentUser.name} ({currentUser.role})
+            Signed in as: {currentUser.name} ({currentUser.role})
           </span>
         </div>
       </div>
@@ -89,7 +99,7 @@ export function Tracker({
       <div className="grid-4">
         <div className="stat-card border-l-maroon">
           <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.05em' }}>
-            Department Events
+            Total Activities
           </div>
           <div style={{ fontSize: '1.85rem', fontWeight: 800, marginTop: '0.25rem', color: '#111827' }}>
             {totalEvents}
@@ -101,37 +111,37 @@ export function Tracker({
 
         <div className="stat-card border-l-emerald">
           <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.05em' }}>
-            Fully Complete & Archived
+            Completed
           </div>
           <div style={{ fontSize: '1.85rem', fontWeight: 800, marginTop: '0.25rem', color: '#059669' }}>
             {completedEvents}
           </div>
           <div style={{ fontSize: '0.75rem', color: '#059669', marginTop: '0.35rem', fontWeight: 600 }}>
-            All 5 documents verified & signed
+            All 5 documents approved
           </div>
         </div>
 
         <div className="stat-card border-l-amber">
           <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.05em' }}>
-            Documents In Review
+            Waiting for Review
           </div>
           <div style={{ fontSize: '1.85rem', fontWeight: 800, marginTop: '0.25rem', color: '#b45309' }}>
             {pendingReview}
           </div>
           <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: '0.35rem', fontWeight: 600 }}>
-            Awaiting HOD verification
+            Waiting for Admin review
           </div>
         </div>
 
         <div className="stat-card border-l-red">
           <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', textTransform: 'uppercase', fontWeight: 600, letterSpacing: '0.05em' }}>
-            Overdue Submissions
+            Overdue
           </div>
           <div style={{ fontSize: '1.85rem', fontWeight: 800, marginTop: '0.25rem', color: '#dc2626' }}>
             {overdueReports}
           </div>
           <div style={{ fontSize: '0.75rem', color: '#dc2626', marginTop: '0.35rem', fontWeight: 600 }}>
-            Actionable reminder required
+            {overdueReports > 0 ? 'Need to send a reminder' : 'All activities are on time'}
           </div>
         </div>
       </div>
@@ -143,7 +153,7 @@ export function Tracker({
             <Search size={16} color="var(--text-subtle)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
             <input 
               type="text" 
-              placeholder="Search by event title, speaker or ID..." 
+              placeholder="Search by title, speaker, or ID..." 
               value={searchTerm} 
               onChange={(e) => setSearchTerm(e.target.value)} 
               className="form-input" 
@@ -152,9 +162,9 @@ export function Tracker({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Category:</span>
+            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Type:</span>
             <select className="form-select" style={{ width: 'auto', height: '38px', padding: '0.35rem 0.75rem' }} value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
-              <option value="ALL">All Categories</option>
+              <option value="ALL">All Types</option>
               <option value="Expert Session">Expert Session</option>
               <option value="Workshop">Workshop</option>
               <option value="Internship">Internship</option>
@@ -165,10 +175,10 @@ export function Tracker({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Status:</span>
             <select className="form-select" style={{ width: 'auto', height: '38px', padding: '0.35rem 0.75rem' }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="ALL">All Statuses</option>
+              <option value="ALL">All</option>
               <option value="Completed">Completed</option>
-              <option value="In Review">In Review</option>
-              <option value="Scheduled">Scheduled</option>
+              <option value="In Review">Waiting for Review</option>
+              <option value="Scheduled">Upcoming</option>
               <option value="Documents Overdue">Overdue</option>
             </select>
           </div>
@@ -177,9 +187,9 @@ export function Tracker({
             <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Coordinator:</span>
             <select className="form-select" style={{ width: 'auto', height: '38px', padding: '0.35rem 0.75rem' }} value={coordinatorFilter} onChange={(e) => setCoordinatorFilter(e.target.value)}>
               <option value="ALL">All Faculty</option>
-              <option value="Sneha Kulkarni">Prof. Sneha Kulkarni</option>
-              <option value="Arvind Patil">Prof. Arvind Patil</option>
-              <option value="Rahul Shinde">Prof. Rahul Shinde</option>
+              {coordinatorOptions.map(name => (
+                <option key={name} value={name}>{name}</option>
+              ))}
             </select>
           </div>
         </div>
@@ -190,24 +200,31 @@ export function Tracker({
         <table className="custom-table">
           <thead>
             <tr>
-              <th style={{ width: '24%' }}>Event Details</th>
+              <th style={{ width: '24%' }}>Activity</th>
               <th style={{ width: '14%' }}>Coordinator</th>
               <th style={{ textAlign: 'center', width: '10%' }}>Flyer</th>
               <th style={{ textAlign: 'center', width: '10%' }}>Invitation</th>
               <th style={{ textAlign: 'center', width: '12%' }}>Attendance</th>
               <th style={{ textAlign: 'center', width: '12%' }}>Report</th>
               <th style={{ textAlign: 'center', width: '10%' }}>Thank You</th>
-              <th style={{ textAlign: 'center', width: '14%' }}>Actions</th>
+              <th style={{ textAlign: 'center', width: '14%' }}>Action</th>
             </tr>
           </thead>
           <tbody>
-            {filteredEvents.map(evt => {
+            {filteredEvents.length === 0 ? (
+              <tr>
+                <td colSpan={8} style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-subtle)' }}>
+                  {events.length === 0 ? 'No activities available' : 'No activities match your search or filters.'}
+                </td>
+              </tr>
+            ) : (
+            filteredEvents.map(evt => {
               const isOverdue = evt.status === 'Documents Overdue' || evt.documents?.activityReport?.status?.includes('Overdue');
 
               return (
                 <tr key={evt.id} style={{ background: isOverdue ? '#fff5f5' : undefined }}>
                   <td>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.2rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.2rem', flexWrap: 'wrap' }}>
                       <span className="badge badge-neutral" style={{ fontSize: '0.6875rem' }}>{evt.id}</span>
                       <span className="badge badge-info" style={{ fontSize: '0.6875rem' }}>{evt.category}</span>
                     </div>
@@ -215,8 +232,24 @@ export function Tracker({
                       {evt.title}
                     </div>
                     <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                      Date: {evt.date} • Speaker: <strong>{evt.speaker.name}</strong>
+                      Date: {evt.date} • Speaker: <strong>{evt.speaker?.name || 'TBA'}</strong>
                     </div>
+                    {onUpdateEventStatus && (
+                      <div style={{ marginTop: '0.4rem' }}>
+                        <select
+                          aria-label={`Status for ${evt.title}`}
+                          value={evt.status}
+                          onChange={(e) => onUpdateEventStatus(evt.id, e.target.value)}
+                          className="form-select"
+                          style={{ width: 'auto', fontSize: '0.72rem', padding: '0.2rem 0.5rem', height: '28px' }}
+                        >
+                          <option value="Scheduled">Upcoming</option>
+                          <option value="In Review">Waiting for Review</option>
+                          <option value="Documents Overdue">Overdue</option>
+                          <option value="Completed">Completed</option>
+                        </select>
+                      </div>
+                    )}
                   </td>
 
                   <td>
@@ -247,17 +280,17 @@ export function Tracker({
                       <button 
                         onClick={() => onSelectEvent(evt.id)}
                         className="btn btn-secondary btn-sm"
-                        title="Open Document Centre"
+                        title="View Documents"
                       >
                         <Eye size={13} />
-                        Inspect
+                        View
                       </button>
 
                       {isOverdue && (
                         <button 
                           onClick={() => onSendReminder(evt)}
                           className="btn btn-danger btn-sm"
-                          title="Dispatch Urgent Documentation Follow-up"
+                          title="Send a reminder to the coordinator"
                         >
                           <Send size={13} />
                           Remind
@@ -267,7 +300,8 @@ export function Tracker({
                   </td>
                 </tr>
               );
-            })}
+            })
+            )}
           </tbody>
         </table>
       </div>

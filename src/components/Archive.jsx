@@ -21,12 +21,13 @@ export function Archive({ events, onSelectEventAndDoc }) {
   const [expandedFolder, setExpandedFolder] = useState(events[0]?.id || null);
 
   const filtered = events.filter(e => {
-    const matchSearch = e.title.toLowerCase().includes(search.toLowerCase()) ||
-                        e.speaker.name.toLowerCase().includes(search.toLowerCase()) ||
-                        e.facultyCoordinator.toLowerCase().includes(search.toLowerCase()) ||
-                        e.id.toLowerCase().includes(search.toLowerCase());
+    const q = search.toLowerCase();
+    const matchSearch = (e.title || '').toLowerCase().includes(q) ||
+                        (e.speaker?.name || '').toLowerCase().includes(q) ||
+                        (e.facultyCoordinator || '').toLowerCase().includes(q) ||
+                        (e.id || '').toLowerCase().includes(q);
     const matchYear = selectedYear === 'ALL' || e.academicYear === selectedYear;
-    const matchSem = selectedSem === 'ALL' || e.semester.includes(selectedSem);
+    const matchSem = selectedSem === 'ALL' || (e.semester || '').includes(selectedSem);
     return matchSearch && matchYear && matchSem;
   });
 
@@ -40,9 +41,9 @@ export function Archive({ events, onSelectEventAndDoc }) {
               <ArchiveIcon size={24} color="var(--brand-maroon)" />
             </div>
             <div>
-              <h2 style={{ fontSize: '1.5rem', color: '#111827' }}>Centralized Digital Event Archive</h2>
+              <h2 style={{ fontSize: '1.5rem', color: '#111827' }}>Past Activities</h2>
               <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                Permanent repository of accredited departmental events, digital dossiers, and signed artifacts.
+                Browse completed events and open any saved document.
               </p>
             </div>
           </div>
@@ -56,7 +57,7 @@ export function Archive({ events, onSelectEventAndDoc }) {
             <Search size={16} color="var(--text-subtle)" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)' }} />
             <input 
               type="text" 
-              placeholder="Search archive by keyword, topic, resource person or coordinator..." 
+              placeholder="Search past activities by title, speaker, or coordinator..." 
               value={search} 
               onChange={(e) => setSearch(e.target.value)} 
               className="form-input" 
@@ -139,14 +140,14 @@ export function Archive({ events, onSelectEventAndDoc }) {
                       {evt.title}
                     </h3>
                     <div style={{ fontSize: '0.785rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                      Date: {evt.date} • Speaker: <strong>{evt.speaker.name}</strong> ({evt.speaker.organization}) • Coordinator: {evt.facultyCoordinator}
+                      Date: {evt.date} • Speaker: <strong>{evt.speaker?.name || 'TBA'}</strong>{evt.speaker?.organization ? ` (${evt.speaker.organization})` : ''} • Coordinator: {evt.facultyCoordinator}
                     </div>
                   </div>
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
                   <span style={{ fontSize: '0.8rem', color: 'var(--brand-maroon)', fontWeight: 600 }}>
-                    {isExpanded ? 'Hide Dossier ▲' : 'Open Dossier ▼'}
+                    {isExpanded ? 'Hide Files ▲' : 'View Files ▼'}
                   </span>
                 </div>
               </div>
@@ -159,7 +160,7 @@ export function Archive({ events, onSelectEventAndDoc }) {
                   background: '#f8fafc'
                 }}>
                   <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#475569', marginBottom: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                    Accredited Artifacts & Document Suite:
+                    Saved Documents:
                   </div>
 
                   <div className="grid-3" style={{ gap: '0.75rem' }}>
@@ -181,8 +182,8 @@ export function Archive({ events, onSelectEventAndDoc }) {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                         <ImageIcon size={18} color="var(--brand-maroon)" />
                         <div>
-                          <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#111827' }}>1. Event Flyer.pdf</div>
-                          <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>✓ High Resolution</div>
+                          <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#111827' }}>1. Event Flyer</div>
+                          <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>{evt.documents?.flyer?.status || 'Draft Ready'}</div>
                         </div>
                       </div>
                       <Eye size={15} color="var(--text-subtle)" />
@@ -203,10 +204,10 @@ export function Archive({ events, onSelectEventAndDoc }) {
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                        <FileText size={18} color="#0284c7" />
+                        <FileText size={18} color="var(--brand-maroon)" />
                         <div>
-                          <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#111827' }}>2. Invitation Letter.pdf</div>
-                          <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>Ref: {evt.documents?.invitationLetter?.refNo || 'Generated'}</div>
+                          <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#111827' }}>2. Invitation Letter</div>
+                          <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>Ref: {evt.documents?.invitationLetter?.refNo || 'Ready'}</div>
                         </div>
                       </div>
                       <Eye size={15} color="var(--text-subtle)" />
@@ -229,8 +230,8 @@ export function Archive({ events, onSelectEventAndDoc }) {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                         <FileText size={18} color="#059669" />
                         <div>
-                          <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#111827' }}>3. Attendance Sheet.pdf</div>
-                          <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>{evt.participants.actualAttended || 72} Verified Records</div>
+                          <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#111827' }}>3. Student Attendance List</div>
+                          <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>{evt.participants?.actualAttended ?? 0} Students</div>
                         </div>
                       </div>
                       <Eye size={15} color="var(--text-subtle)" />
@@ -253,8 +254,8 @@ export function Archive({ events, onSelectEventAndDoc }) {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                         <FileText size={18} color="var(--brand-maroon)" />
                         <div>
-                          <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#111827' }}>4. Activity Report.pdf</div>
-                          <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>NBA Criteria 3 & 5 Mapped</div>
+                          <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#111827' }}>4. Activity Report</div>
+                          <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>NBA &amp; NAAC Ready</div>
                         </div>
                       </div>
                       <Eye size={15} color="var(--text-subtle)" />
@@ -277,8 +278,8 @@ export function Archive({ events, onSelectEventAndDoc }) {
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
                         <FileText size={18} color="#b45309" />
                         <div>
-                          <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#111827' }}>5. Thank-You Letter.pdf</div>
-                          <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>Signed & Dispatched</div>
+                          <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#111827' }}>5. Thank-You Letter</div>
+                          <div style={{ fontSize: '0.7rem', color: '#059669', fontWeight: 600 }}>{evt.documents?.thankYouLetter?.status || 'Draft'}</div>
                         </div>
                       </div>
                       <Eye size={15} color="var(--text-subtle)" />
@@ -289,6 +290,11 @@ export function Archive({ events, onSelectEventAndDoc }) {
             </div>
           );
         })}
+        {filtered.length === 0 && (
+          <div className="card" style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
+            {events.length === 0 ? 'No activities available' : 'No past activities match your search or filters.'}
+          </div>
+        )}
       </div>
     </div>
   );

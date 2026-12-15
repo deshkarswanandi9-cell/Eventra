@@ -1,22 +1,30 @@
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-import { INITIAL_EVENTS } from '../data/mockData';
+import { getEventRegistrationUrl } from '../utils/qrHelper';
 
 // Map database document types to UI document keys
 export const DOC_TYPE_TO_KEY = {
-  'flyer': 'flyer',
-  'invitation_letter': 'invitationLetter',
-  'attendance_sheet': 'attendanceSheet',
-  'activity_report': 'activityReport',
-  'thank_you_letter': 'thankYouLetter'
+  flyer: 'flyer',
+  invitation_letter: 'invitationLetter',
+  attendance_sheet: 'attendanceSheet',
+  activity_report: 'activityReport',
+  thank_you_letter: 'thankYouLetter'
 };
 
 export const DOC_KEY_TO_TYPE = {
-  'flyer': 'flyer',
-  'invitationLetter': 'invitation_letter',
-  'attendanceSheet': 'attendance_sheet',
-  'activityReport': 'activity_report',
-  'thankYouLetter': 'thank_you_letter'
+  flyer: 'flyer',
+  invitationLetter: 'invitation_letter',
+  attendanceSheet: 'attendance_sheet',
+  activityReport: 'activity_report',
+  thankYouLetter: 'thank_you_letter'
 };
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function assertSupabaseReady() {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Database service is unavailable. Please verify backend configuration.');
+  }
+}
 
 const mapDbEventToUI = (dbEvent, dbDocs = []) => {
   const documents = {
@@ -27,7 +35,7 @@ const mapDbEventToUI = (dbEvent, dbDocs = []) => {
     thankYouLetter: { generated: false, status: 'Draft', generatedAt: null, refNo: null }
   };
 
-  dbDocs.forEach(d => {
+  dbDocs.forEach((d) => {
     const key = DOC_TYPE_TO_KEY[d.document_type];
     if (key) {
       let uiStatus = 'Draft';
@@ -35,9 +43,10 @@ const mapDbEventToUI = (dbEvent, dbDocs = []) => {
       if (s === 'approved') uiStatus = 'Approved';
       else if (s === 'pending_review' || s === 'in_review') uiStatus = 'Pending Review';
       else if (s === 'needs_revision') uiStatus = 'Revision Requested';
+      else if (s === 'rejected') uiStatus = 'Rejected';
       else if (s === 'submitted') uiStatus = 'Submitted';
       else if (s === 'draft_ready') uiStatus = 'Draft Ready';
-      else uiStatus = d.status;
+      else uiStatus = d.status || 'Draft';
 
       documents[key] = {
         id: d.id,
@@ -53,18 +62,22 @@ const mapDbEventToUI = (dbEvent, dbDocs = []) => {
     }
   });
 
-  // UI Status formatting
   let uiEventStatus = 'Scheduled';
   const st = (dbEvent.status || '').toLowerCase();
   if (st === 'completed') uiEventStatus = 'Completed';
   else if (st === 'in_review') uiEventStatus = 'In Review';
   else if (st === 'documents_overdue') uiEventStatus = 'Documents Overdue';
   else if (st === 'scheduled' || st === 'upcoming') uiEventStatus = 'Scheduled';
-  else uiEventStatus = dbEvent.status;
+  else uiEventStatus = dbEvent.status || 'Scheduled';
+
+  const uiId = dbEvent.event_code || dbEvent.id;
+  const flyerMetaRegUrl = dbDocs.find((d) => d.document_type === 'flyer')?.metadata?.registration_url;
+  const registrationUrl = flyerMetaRegUrl || getEventRegistrationUrl({ dbId: dbEvent.id, id: uiId });
 
   return {
-    id: dbEvent.event_code || dbEvent.id,
+    id: uiId,
     dbId: dbEvent.id,
+    registrationUrl,
     title: dbEvent.title,
     category: dbEvent.category,
     academicYear: dbEvent.academic_year,
@@ -76,85 +89,87 @@ const mapDbEventToUI = (dbEvent, dbDocs = []) => {
     venue: dbEvent.venue,
     mode: dbEvent.mode ? dbEvent.mode.charAt(0).toUpperCase() + dbEvent.mode.slice(1) : 'Offline',
     status: uiEventStatus,
-    organizingBody: dbEvent.organizing_body,
-    facultyCoordinator: dbEvent.faculty_coordinator_name || 'Prof. Sneha Kulkarni',
+    organizingBody: dbEvent.organizing_body || 'Department of Computer Engineering',
+    facultyCoordinator: dbEvent.faculty_coordinator_name || 'Faculty Coordinator',
     facultyCoordinatorId: dbEvent.faculty_coordinator_id,
-    activityCoordinator: dbEvent.activity_coordinator_name || 'Prof. Rajesh Verma',
-    adminSupervisor: 'Prof. Vaishnavi Chitragar',
+    activityCoordinator: dbEvent.activity_coordinator_name || 'Activity Coordinator',
+    adminSupervisor: 'Head of Department',
     speaker: {
-      name: dbEvent.speaker_name,
-      designation: dbEvent.speaker_designation || 'Industry Specialist',
-      organization: dbEvent.speaker_organization || 'Enterprise Partner',
+      name: dbEvent.speaker_name || '',
+      designation: dbEvent.speaker_designation || '',
+      organization: dbEvent.speaker_organization || '',
       email: dbEvent.speaker_email || '',
       phone: dbEvent.speaker_phone || '',
       profile: dbEvent.speaker_bio || '',
-      photo: dbEvent.speaker_photo || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80'
+      photo: dbEvent.speaker_photo || ''
     },
     participants: {
-      targetYears: Array.isArray(dbEvent.participant_years) ? dbEvent.participant_years : ['TE', 'BE'],
-      divisions: Array.isArray(dbEvent.participant_divisions) ? dbEvent.participant_divisions : ['Div A', 'Div B'],
-      expectedCount: dbEvent.expected_participants || 60,
+      targetYears: Array.isArray(dbEvent.participant_years) ? dbEvent.participant_years : [],
+      divisions: Array.isArray(dbEvent.participant_divisions) ? dbEvent.participant_divisions : [],
+      expectedCount: dbEvent.expected_participants || 0,
       actualAttended: dbEvent.actual_participants || 0
     },
     description: dbEvent.description || '',
     objectives: Array.isArray(dbEvent.objectives) ? dbEvent.objectives : [],
     outcomes: Array.isArray(dbEvent.outcomes) ? dbEvent.outcomes : [],
-    mappedPos: Array.isArray(dbEvent.mapped_pos) ? dbEvent.mapped_pos : ['PO1', 'PO3'],
+    mappedPos: Array.isArray(dbEvent.mapped_pos) ? dbEvent.mapped_pos : [],
     documents,
     feedbackRating: dbEvent.feedback_rating ? Number(dbEvent.feedback_rating) : null,
     eventPhotos: Array.isArray(dbEvent.event_photos) ? dbEvent.event_photos : []
   };
 };
 
+export async function resolveSupabaseEventId(eventIdentifier) {
+  assertSupabaseReady();
+  if (!eventIdentifier) return null;
+  const clean = String(eventIdentifier).trim();
+  const column = UUID_REGEX.test(clean) ? 'id' : 'event_code';
+  const { data, error } = await supabase
+    .from('events')
+    .select('id')
+    .eq(column, clean)
+    .maybeSingle();
+  if (error) throw error;
+  return data?.id || null;
+}
+
 export const eventsService = {
   isConfigured: isSupabaseConfigured,
 
   async fetchEvents() {
-    if (!isSupabaseConfigured || !supabase) {
-      const saved = localStorage.getItem('eventra_events');
-      return saved ? JSON.parse(saved) : INITIAL_EVENTS;
+    assertSupabaseReady();
+
+    const { data: eventsData, error: eventsError } = await supabase
+      .from('events')
+      .select('*')
+      .order('event_date', { ascending: false });
+
+    if (eventsError) throw eventsError;
+    if (!eventsData || eventsData.length === 0) {
+      return [];
     }
 
-    try {
-      // Fetch events
-      const { data: eventsData, error: eventsError } = await supabase
-        .from('events')
-        .select('*')
-        .order('event_date', { ascending: false });
+    const eventIds = eventsData.map((e) => e.id);
+    const { data: docsData, error: docsError } = await supabase
+      .from('documents')
+      .select('*')
+      .in('event_id', eventIds);
 
-      if (eventsError) throw eventsError;
-      if (!eventsData || eventsData.length === 0) {
-        return [];
-      }
+    if (docsError) throw docsError;
 
-      // Fetch documents for all events
-      const eventIds = eventsData.map(e => e.id);
-      const { data: docsData, error: docsError } = await supabase
-        .from('documents')
-        .select('*')
-        .in('event_id', eventIds);
+    const docsByEvent = {};
+    (docsData || []).forEach((doc) => {
+      if (!docsByEvent[doc.event_id]) docsByEvent[doc.event_id] = [];
+      docsByEvent[doc.event_id].push(doc);
+    });
 
-      if (docsError) console.warn('Could not fetch documents:', docsError);
-
-      const docsByEvent = {};
-      (docsData || []).forEach(doc => {
-        if (!docsByEvent[doc.event_id]) docsByEvent[doc.event_id] = [];
-        docsByEvent[doc.event_id].push(doc);
-      });
-
-      return eventsData.map(e => mapDbEventToUI(e, docsByEvent[e.id] || []));
-    } catch (err) {
-      console.error('Error fetching events from Supabase:', err);
-      const saved = localStorage.getItem('eventra_events');
-      return saved ? JSON.parse(saved) : INITIAL_EVENTS;
-    }
+    return eventsData.map((e) => mapDbEventToUI(e, docsByEvent[e.id] || []));
   },
 
   async createEvent(eventData, currentUser) {
-    if (!isSupabaseConfigured || !supabase) {
-      return eventData;
-    }
+    assertSupabaseReady();
 
+    const validUserUuid = currentUser?.id && UUID_REGEX.test(currentUser.id) ? currentUser.id : null;
     const modeNormalized = (eventData.mode || 'offline').toLowerCase();
     const eventRow = {
       event_code: eventData.id,
@@ -171,20 +186,21 @@ export const eventsService = {
       status: 'scheduled',
       organizing_body: eventData.organizingBody,
       faculty_coordinator_name: eventData.facultyCoordinator,
-      faculty_coordinator_id: currentUser?.id && currentUser.id.length === 36 ? currentUser.id : null,
-      activity_coordinator_name: eventData.activityCoordinator || 'Prof. Rajesh Verma',
+      faculty_coordinator_id: validUserUuid,
+      activity_coordinator_name: eventData.activityCoordinator || 'Activity Coordinator',
+      created_by: validUserUuid,
       speaker_name: eventData.speaker?.name,
-      speaker_designation: eventData.speaker?.designation,
-      speaker_organization: eventData.speaker?.organization,
-      speaker_email: eventData.speaker?.email,
-      speaker_phone: eventData.speaker?.phone,
-      speaker_bio: eventData.speaker?.profile,
-      speaker_photo: eventData.speaker?.photo,
+      speaker_designation: eventData.speaker?.designation || null,
+      speaker_organization: eventData.speaker?.organization || null,
+      speaker_email: eventData.speaker?.email || null,
+      speaker_phone: eventData.speaker?.phone || null,
+      speaker_bio: eventData.speaker?.profile || null,
+      speaker_photo: eventData.speaker?.photo || null,
       participant_years: eventData.participants?.targetYears || ['TE', 'BE'],
       participant_divisions: eventData.participants?.divisions || ['Div A', 'Div B'],
       expected_participants: eventData.participants?.expectedCount || 60,
       actual_participants: 0,
-      description: eventData.description,
+      description: eventData.description || '',
       objectives: eventData.objectives || [],
       outcomes: eventData.outcomes || [],
       mapped_pos: eventData.mappedPos || []
@@ -198,38 +214,114 @@ export const eventsService = {
 
     if (insertError) throw insertError;
 
-    // Create 5 document entries in documents table
+    const registrationUrl = getEventRegistrationUrl({
+      dbId: insertedEvent.id,
+      id: eventData.id
+    });
+
     const documentRows = [
-      { event_id: insertedEvent.id, document_type: 'flyer', status: 'draft_ready', file_name: `${eventData.id}_Flyer.pdf` },
-      { event_id: insertedEvent.id, document_type: 'invitation_letter', status: 'draft_ready', ref_no: `CO/INV/${eventData.id.replace('EVT-','')}`, file_name: `${eventData.id}_Invitation.pdf` },
-      { event_id: insertedEvent.id, document_type: 'attendance_sheet', status: 'draft_ready', file_name: `${eventData.id}_Attendance.csv` },
-      { event_id: insertedEvent.id, document_type: 'activity_report', status: 'draft', file_name: null },
-      { event_id: insertedEvent.id, document_type: 'thank_you_letter', status: 'draft', ref_no: `CO/TY/${eventData.id.replace('EVT-','')}`, file_name: null },
+      {
+        event_id: insertedEvent.id,
+        document_type: 'flyer',
+        status: 'draft_ready',
+        file_name: `${eventData.id}_Flyer.pdf`,
+        generated_by: validUserUuid,
+        metadata: { registration_url: registrationUrl }
+      },
+      { event_id: insertedEvent.id, document_type: 'invitation_letter', status: 'draft_ready', ref_no: `CO/INV/${eventData.id.replace('EVT-', '')}`, file_name: `${eventData.id}_Invitation.pdf`, generated_by: validUserUuid },
+      { event_id: insertedEvent.id, document_type: 'attendance_sheet', status: 'draft_ready', file_name: `${eventData.id}_Attendance.csv`, generated_by: validUserUuid },
+      { event_id: insertedEvent.id, document_type: 'activity_report', status: 'draft', file_name: null, generated_by: validUserUuid },
+      { event_id: insertedEvent.id, document_type: 'thank_you_letter', status: 'draft', ref_no: `CO/TY/${eventData.id.replace('EVT-', '')}`, file_name: null, generated_by: validUserUuid }
     ];
 
-    await supabase.from('documents').insert(documentRows);
+    const { error: docsInsertError } = await supabase.from('documents').insert(documentRows);
+    if (docsInsertError) throw docsInsertError;
 
-    // Create default event checklist tasks
     const checklistRows = [
-      { event_id: insertedEvent.id, checklist_item: 'Send Resource Person Invitation & Receive Acceptance', status: 'completed' },
-      { event_id: insertedEvent.id, checklist_item: 'Distribute Official Event Flyer to Students', status: 'in_progress' },
-      { event_id: insertedEvent.id, checklist_item: 'Prepare & Print Student Attendance Sheet', status: 'pending' },
-      { event_id: insertedEvent.id, checklist_item: 'Execute Event and Capture Geotagged Photos', status: 'pending' },
-      { event_id: insertedEvent.id, checklist_item: 'Draft Post-Event Activity Report & Collect Feedback', status: 'pending' }
+      { event_id: insertedEvent.id, checklist_item: 'Send Resource Person Invitation & Receive Acceptance', status: 'completed', assigned_to: validUserUuid },
+      { event_id: insertedEvent.id, checklist_item: 'Distribute Official Event Flyer to Students', status: 'in_progress', assigned_to: validUserUuid },
+      { event_id: insertedEvent.id, checklist_item: 'Prepare & Print Student Attendance Sheet', status: 'pending', assigned_to: validUserUuid },
+      { event_id: insertedEvent.id, checklist_item: 'Execute Event and Capture Geotagged Photos', status: 'pending', assigned_to: validUserUuid },
+      { event_id: insertedEvent.id, checklist_item: 'Draft Post-Event Activity Report & Collect Feedback', status: 'pending', assigned_to: validUserUuid }
     ];
 
-    await supabase.from('event_checklist').insert(checklistRows);
+    const { error: checklistError } = await supabase.from('event_checklist').insert(checklistRows);
+    if (checklistError) throw checklistError;
 
     return {
       ...eventData,
-      dbId: insertedEvent.id
+      dbId: insertedEvent.id,
+      registrationUrl
     };
   },
 
-  async updateDocumentStatus(eventId, docKey, statusDecision) {
-    if (!isSupabaseConfigured || !supabase) {
-      return;
+  async updateEvent(eventData) {
+    assertSupabaseReady();
+
+    const dbEventId = await resolveSupabaseEventId(eventData.dbId || eventData.id);
+    if (!dbEventId) {
+      throw new Error('Could not find event record in the database.');
     }
+
+    const modeNormalized = (eventData.mode || 'offline').toLowerCase();
+    const { error } = await supabase
+      .from('events')
+      .update({
+        title: eventData.title,
+        category: eventData.category,
+        academic_year: eventData.academicYear,
+        semester: eventData.semester,
+        event_date: eventData.date,
+        end_date: eventData.endDate || null,
+        start_time: eventData.startTime,
+        duration: eventData.duration,
+        venue: eventData.venue,
+        mode: ['offline', 'online', 'hybrid'].includes(modeNormalized) ? modeNormalized : 'offline',
+        organizing_body: eventData.organizingBody,
+        speaker_name: eventData.speaker?.name,
+        speaker_designation: eventData.speaker?.designation || null,
+        speaker_organization: eventData.speaker?.organization || null,
+        speaker_email: eventData.speaker?.email || null,
+        speaker_phone: eventData.speaker?.phone || null,
+        speaker_bio: eventData.speaker?.profile || null,
+        participant_years: eventData.participants?.targetYears || ['TE', 'BE'],
+        participant_divisions: eventData.participants?.divisions || ['Div A', 'Div B'],
+        expected_participants: eventData.participants?.expectedCount || 60,
+        description: eventData.description || '',
+        objectives: eventData.objectives || [],
+        outcomes: eventData.outcomes || [],
+        mapped_pos: eventData.mappedPos || []
+      })
+      .eq('id', dbEventId);
+
+    if (error) throw error;
+    return eventData;
+  },
+
+  async updateEventStatus(eventId, uiStatus) {
+    assertSupabaseReady();
+
+    const dbEventId = await resolveSupabaseEventId(eventId);
+    if (!dbEventId) {
+      throw new Error('Could not find event record in the database.');
+    }
+
+    let dbStatus = 'scheduled';
+    if (uiStatus === 'Completed') dbStatus = 'completed';
+    else if (uiStatus === 'In Review') dbStatus = 'in_review';
+    else if (uiStatus === 'Documents Overdue') dbStatus = 'documents_overdue';
+    else if (uiStatus === 'Scheduled') dbStatus = 'scheduled';
+
+    const { error } = await supabase
+      .from('events')
+      .update({ status: dbStatus })
+      .eq('id', dbEventId);
+
+    if (error) throw error;
+  },
+
+  async updateDocumentStatus(eventId, docKey, statusDecision, currentUserId = null) {
+    assertSupabaseReady();
 
     const docType = DOC_KEY_TO_TYPE[docKey];
     if (!docType) return;
@@ -237,59 +329,69 @@ export const eventsService = {
     let dbStatus = 'draft';
     if (statusDecision === 'Approved') dbStatus = 'approved';
     else if (statusDecision === 'Revision Requested') dbStatus = 'needs_revision';
+    else if (statusDecision === 'Rejected') dbStatus = 'rejected';
     else if (statusDecision === 'Pending Review') dbStatus = 'pending_review';
     else if (statusDecision === 'Submitted') dbStatus = 'submitted';
 
-    // Find event dbId
-    const { data: eventRow } = await supabase
-      .from('events')
-      .select('id')
-      .or(`id.eq.${eventId.length === 36 ? eventId : '00000000-0000-0000-0000-000000000000'},event_code.eq.${eventId}`)
-      .single();
+    const dbEventId = await resolveSupabaseEventId(eventId);
+    if (!dbEventId) {
+      throw new Error('Could not find event record in the database.');
+    }
 
-    if (!eventRow) return;
+    const updatePayload = { status: dbStatus };
+    if (statusDecision === 'Approved' && currentUserId && UUID_REGEX.test(currentUserId)) {
+      updatePayload.approved_by = currentUserId;
+    }
 
-    await supabase
+    const { error: updateDocErr } = await supabase
       .from('documents')
-      .update({ status: dbStatus })
-      .match({ event_id: eventRow.id, document_type: docType });
+      .update(updatePayload)
+      .match({ event_id: dbEventId, document_type: docType });
 
-    // Check if all 5 docs are approved
-    const { data: allDocs } = await supabase
+    if (updateDocErr) throw updateDocErr;
+
+    const { data: allDocs, error: docsFetchErr } = await supabase
       .from('documents')
       .select('status')
-      .eq('event_id', eventRow.id);
+      .eq('event_id', dbEventId);
 
-    if (allDocs && allDocs.length >= 5 && allDocs.every(d => d.status === 'approved')) {
-      await supabase
+    if (docsFetchErr) throw docsFetchErr;
+
+    if (allDocs && allDocs.length >= 5 && allDocs.every((d) => d.status === 'approved')) {
+      const { error: completeErr } = await supabase
         .from('events')
         .update({ status: 'completed' })
-        .eq('id', eventRow.id);
+        .eq('id', dbEventId);
+      if (completeErr) throw completeErr;
+    } else if (statusDecision === 'Pending Review' || statusDecision === 'Submitted') {
+      const { error: reviewErr } = await supabase
+        .from('events')
+        .update({ status: 'in_review' })
+        .eq('id', dbEventId);
+      if (reviewErr) throw reviewErr;
     }
   },
 
   async fetchEventChecklist(eventId) {
-    if (!isSupabaseConfigured || !supabase) return [];
+    assertSupabaseReady();
+    const dbEventId = await resolveSupabaseEventId(eventId);
+    if (!dbEventId) return [];
 
-    try {
-      const { data, error } = await supabase
-        .from('event_checklist')
-        .select('*')
-        .eq('event_id', eventId);
+    const { data, error } = await supabase
+      .from('event_checklist')
+      .select('*')
+      .eq('event_id', dbEventId);
 
-      if (error) throw error;
-      return data || [];
-    } catch (err) {
-      console.warn('Error fetching checklist:', err);
-      return [];
-    }
+    if (error) throw error;
+    return data || [];
   },
 
   async updateChecklistItem(itemId, status) {
-    if (!isSupabaseConfigured || !supabase) return;
-    await supabase
+    assertSupabaseReady();
+    const { error } = await supabase
       .from('event_checklist')
       .update({ status, updated_at: new Date().toISOString() })
       .eq('id', itemId);
+    if (error) throw error;
   }
 };

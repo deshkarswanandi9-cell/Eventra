@@ -15,16 +15,12 @@ import {
   GraduationCap
 } from 'lucide-react';
 
-export function Navbar({ 
-  activeTab, 
-  setActiveTab, 
-  currentUser, 
-  users, 
-  setCurrentUser,
-  notifications,
+export function Navbar({
+  activeTab,
+  setActiveTab,
+  currentUser,
   unreadCount,
   onOpenNotifications,
-  onCreateEvent,
   onLogout,
   isSupabaseConfigured
 }) {
@@ -111,13 +107,13 @@ export function Navbar({
                     background: isSupabaseConfigured ? '#ecfdf5' : '#fffbeb',
                     color: isSupabaseConfigured ? '#065f46' : '#92400e',
                     border: `1px solid ${isSupabaseConfigured ? '#a7f3d0' : '#fde68a'}`
-                  }} title={isSupabaseConfigured ? 'Connected to live Supabase database' : 'Demo local mode'}>
+                  }} title={isSupabaseConfigured ? 'Connected to online database' : 'Backend database not connected'}>
                     <Database size={10} />
-                    {isSupabaseConfigured ? 'Supabase Live' : 'Local Fallback'}
+                    {isSupabaseConfigured ? 'Online' : 'Offline'}
                   </span>
                 </div>
                 <div style={{ fontSize: '0.75rem', color: 'var(--text-subtle)', fontWeight: 500 }}>
-                  College Activity & Event Documentation Automation System
+                  College Event &amp; Document Management System
                 </div>
               </div>
             </div>
@@ -135,7 +131,7 @@ export function Navbar({
                 borderRadius: '8px',
                 border: '1px solid #e5e7eb'
               }}
-              title="Notifications & Documentation Alerts"
+              title="Notifications"
             >
               <Bell size={18} color="#4b5563" />
               {unreadCount > 0 && (
@@ -172,18 +168,35 @@ export function Navbar({
                 padding: '0.35rem 0.75rem'
               }}
             >
-              <img 
-                src={currentUser.avatar} 
-                alt={currentUser.name} 
-                style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover', border: '1px solid #d1d5db' }}
-              />
+              {currentUser.avatar ? (
+                <img
+                  src={currentUser.avatar}
+                  alt={currentUser.name}
+                  style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover', border: '1px solid #d1d5db' }}
+                />
+              ) : (
+                <div style={{
+                  width: '32px',
+                  height: '32px',
+                  borderRadius: '50%',
+                  background: 'var(--brand-maroon)',
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '0.8rem',
+                  fontWeight: 700
+                }}>
+                  {(currentUser.name || 'U').charAt(0).toUpperCase()}
+                </div>
+              )}
               <div style={{ textAlign: 'left', lineHeight: 1.2 }}>
                 <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#111827' }}>
                   {currentUser.name}
                 </div>
                 <div style={{ 
                   fontSize: '0.6875rem', 
-                  color: currentUser.role === 'Admin' ? '#b45309' : currentUser.role === 'Activity Coordinator' ? '#0369a1' : 'var(--brand-maroon)',
+                  color: currentUser.role === 'Admin' ? 'var(--brand-mustard-hover)' : currentUser.role === 'Activity Coordinator' ? 'var(--brand-maroon-hover)' : 'var(--brand-maroon)',
                   fontWeight: 700
                 }}>
                   {currentUser.role}
@@ -203,10 +216,10 @@ export function Navbar({
                 borderColor: '#fecaca',
                 background: '#fef2f2'
               }}
-              title="Sign Out of Eventra"
+              title="Log Out"
             >
               <LogOut size={15} />
-              <span style={{ fontSize: '0.8125rem', fontWeight: 600 }}>Sign Out</span>
+              <span style={{ fontSize: '0.8125rem', fontWeight: 600 }}>Log Out</span>
             </button>
           </div>
         </div>
@@ -257,11 +270,11 @@ export function Navbar({
               }}
             >
               <PlusCircle size={15} />
-              Create Event
+              Add Event
             </button>
           )}
 
-          {/* Document Centre */}
+          {/* My Documents */}
           <button 
             onClick={() => setActiveTab('documents')}
             className={`btn btn-sm ${activeTab === 'documents' ? 'btn-primary' : 'btn-secondary'}`}
@@ -274,10 +287,10 @@ export function Navbar({
             }}
           >
             <FileText size={15} />
-            Document Centre
+            My Documents
           </button>
 
-          {/* Tracker (Activity Coordinator & Admin) */}
+          {/* Manage Activities (Activity Coordinator & Admin) */}
           {(currentUser.role === 'Activity Coordinator' || currentUser.role === 'Admin') && (
             <button 
               onClick={() => setActiveTab('tracker')}
@@ -291,11 +304,11 @@ export function Navbar({
               }}
             >
               <CheckSquare size={15} />
-              Lifecycle Tracker
+              Manage Activities
             </button>
           )}
 
-          {/* Admin Monitor (Admin strictly) */}
+          {/* Department Overview (Admin strictly) */}
           {currentUser.role === 'Admin' && (
             <button 
               onClick={() => setActiveTab('admin')}
@@ -309,11 +322,11 @@ export function Navbar({
               }}
             >
               <ShieldCheck size={15} />
-              Admin Governance
+              Department Overview
             </button>
           )}
 
-          {/* Archive */}
+          {/* Past Activities */}
           <button 
             onClick={() => setActiveTab('archive')}
             className={`btn btn-sm ${activeTab === 'archive' ? 'btn-primary' : 'btn-secondary'}`}
@@ -326,13 +339,13 @@ export function Navbar({
             }}
           >
             <Archive size={15} />
-            Digital Archive
+            Past Activities
           </button>
         </nav>
 
         {/* Accreditation Readiness Badge */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.75rem', color: '#6b7280' }}>
-          <span style={{ fontWeight: 600 }}>NBA / NAAC Criterion 3 & 5 Ready</span>
+          <span style={{ fontWeight: 600 }}>NBA &amp; NAAC Ready</span>
         </div>
       </div>
     </header>

@@ -28,6 +28,8 @@ import {
 } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import { documentsService } from '../../services/documentsService';
+import jspmLogoImg from '../../assets/jspm-logo.jpeg';
+import rscoeEmblemImg from '../../assets/rscoe-emblem.png';
 
 // Helper to sanitize filename
 export const sanitizeFileName = (eventName, date) => {
@@ -47,6 +49,24 @@ const loadImage = (url) => new Promise((resolve, reject) => {
   img.onerror = reject;
   img.src = url;
 });
+
+// Helper to convert an imported logo asset into a clean white-backed PNG data URL with aspect ratio
+const loadLogoForPdf = async (url) => {
+  const img = await loadImage(url);
+  const w = img.naturalWidth || 70;
+  const h = img.naturalHeight || 60;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  return {
+    dataUrl: canvas.toDataURL('image/png'),
+    aspect: w / h
+  };
+};
 
 // Canvas image enhancement processor
 function processImageToCanvas(img, settings) {
@@ -161,22 +181,22 @@ export function AttendancePhotoToPdf({
 
   const fileInputRef = useRef(null);
   const previewCanvasRef = useRef(null);
+  const trackedBlobUrlsRef = useRef(new Set());
 
   const isFaculty = currentUser?.role === 'Faculty Coordinator' || currentUser?.role === 'Admin';
   const currentEvent = event || (events.length > 0 ? events[0] : null);
   const existingAttendanceDoc = currentEvent?.documents?.attendanceSheet;
 
-  // Cleanup object URLs on unmount
+  // Cleanup all tracked object URLs on unmount without stale closure
   useEffect(() => {
+    const urlSet = trackedBlobUrlsRef.current;
     return () => {
-      pages.forEach(p => {
-        if (p.originalUrl && p.originalUrl.startsWith('blob:')) {
-          URL.revokeObjectURL(p.originalUrl);
+      urlSet.forEach(url => {
+        if (url && url.startsWith('blob:')) {
+          URL.revokeObjectURL(url);
         }
       });
-      if (pdfUrl) {
-        URL.revokeObjectURL(pdfUrl);
-      }
+      urlSet.clear();
     };
   }, []);
 
@@ -237,11 +257,14 @@ export function AttendancePhotoToPdf({
         return;
       }
 
+      const objectUrl = URL.createObjectURL(file);
+      trackedBlobUrlsRef.current.add(objectUrl);
+
       validFiles.push({
         id: `page_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         file,
         name: file.name,
-        originalUrl: URL.createObjectURL(file),
+        originalUrl: objectUrl,
         rotation: 0,
         brightness: 0,
         contrast: 0,
@@ -342,9 +365,23 @@ export function AttendancePhotoToPdf({
       const pageWidth = 210;
       const pageHeight = 297;
       const marginX = 10;
-      const marginY = 12;
+      const headerTopY = 5;
       const printableW = pageWidth - (marginX * 2);
-      const printableH = pageHeight - (marginY * 2);
+
+      // Prepare crisp institutional logos while rendering text in sharp PDF vectors
+      const [jspmLogo, rscoeEmblem] = await Promise.all([
+        loadLogoForPdf(jspmLogoImg),
+        loadLogoForPdf(rscoeEmblemImg)
+      ]);
+
+      const jspmH = 26.5;
+      const jspmW = jspmH * jspmLogo.aspect;
+      const rscoeH = 24;
+      const rscoeW = rscoeH * rscoeEmblem.aspect;
+      const dividerY = 34;
+      const contentTopY = 37;
+      const bottomMargin = 10;
+      const printableH = pageHeight - contentTopY - bottomMargin;
 
       for (let i = 0; i < pages.length; i++) {
         const page = pages[i];
@@ -370,6 +407,34 @@ export function AttendancePhotoToPdf({
           doc.addPage('a4', 'portrait');
         }
 
+        // Official RSCOE 3-section institutional letterhead on every PDF page
+        doc.addImage(jspmLogo.dataUrl, 'PNG', marginX, headerTopY + 0.5, jspmW, jspmH);
+        doc.addImage(rscoeEmblem.dataUrl, 'PNG', pageWidth - marginX - rscoeW, headerTopY + 1.5, rscoeW, rscoeH);
+
+        const centerX = pageWidth / 2;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(8.5);
+        doc.setTextColor(31, 41, 55);
+        doc.text("JSPM's", centerX, 11.5, { align: 'center' });
+
+        doc.setFontSize(11);
+        doc.setTextColor(15, 23, 42);
+        doc.text('Rajarshi Shahu College of Engineering, Tathawade Pune-33', centerX, 16.5, { align: 'center' });
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.5);
+        doc.setTextColor(55, 65, 81);
+        doc.text('(An Empowered Autonomous Institute Affiliated to Savitribai Phule Pune University, Pune)', centerX, 21, { align: 'center' });
+
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(9.5);
+        doc.setTextColor(128, 55, 55);
+        doc.text('Department of Computer Engineering', centerX, 26, { align: 'center' });
+
+        doc.setDrawColor(128, 55, 55);
+        doc.setLineWidth(0.35);
+        doc.line(marginX, dividerY, pageWidth - marginX, dividerY);
+
         // Calculate aspect ratio so the physical sheet is never stretched
         const imgRatio = finalCanvas.width / finalCanvas.height;
         const printableRatio = printableW / printableH;
@@ -384,20 +449,11 @@ export function AttendancePhotoToPdf({
         }
 
         const posX = marginX + (printableW - destW) / 2;
-        const posY = marginY + (printableH - destH) / 2;
+        const posY = contentTopY + (printableH - destH) / 2;
 
         doc.addImage(imgData, 'JPEG', posX, posY, destW, destH, undefined, 'FAST');
 
-        // Document header stamp for NAAC compliance
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.5);
-        doc.setTextColor(30, 41, 59);
-        doc.text(
-          `DEPARTMENT OF COMPUTER ENGINEERING • VERIFIED PHYSICAL ATTENDANCE ROSTER`,
-          marginX,
-          7
-        );
-
+        // Footer metadata for NAAC compliance
         doc.setFont('helvetica', 'normal');
         doc.setFontSize(7);
         doc.setTextColor(100, 116, 139);
@@ -410,16 +466,17 @@ export function AttendancePhotoToPdf({
 
       const generatedBlob = doc.output('blob');
       const blobUrl = URL.createObjectURL(generatedBlob);
+      trackedBlobUrlsRef.current.add(blobUrl);
       const fileName = sanitizeFileName(currentEvent.title, currentEvent.date);
 
       setPdfBlob(generatedBlob);
       setPdfUrl(blobUrl);
       setPdfFileName(fileName);
       setWorkflowStep(3);
-      setSuccessMsg(`PDF successfully generated (${pages.length} page${pages.length > 1 ? 's' : ''})!`);
+      setSuccessMsg(`PDF created (${pages.length} page${pages.length > 1 ? 's' : ''})!`);
     } catch (err) {
       console.error('PDF Generation failed:', err);
-      setErrorMsg('Failed to generate PDF: ' + (err.message || 'Error processing photographs.'));
+      setErrorMsg('Could not create PDF: ' + (err.message || 'Please check the uploaded photos.'));
     } finally {
       setIsProcessing(false);
     }
@@ -427,7 +484,7 @@ export function AttendancePhotoToPdf({
 
   // Download PDF locally
   const handleDownloadPdf = () => {
-    if (!pdfBlob || !pdfFileName) return;
+    if (!pdfBlob || !pdfUrl || !pdfFileName) return;
     const a = document.createElement('a');
     a.href = pdfUrl;
     a.download = pdfFileName;
@@ -463,15 +520,19 @@ export function AttendancePhotoToPdf({
         }
       );
 
-      // Update parent event state to 'Approved' or 'Submitted'
+      // Update parent event state respecting role permissions
       if (onUpdateEventDocStatus) {
-        onUpdateEventDocStatus(currentEvent.id, 'attendanceSheet', 'Approved');
+        await onUpdateEventDocStatus(
+          currentEvent.id,
+          'attendanceSheet',
+          currentUser?.role === 'Admin' ? 'Approved' : 'Submitted'
+        );
       }
 
-      setSuccessMsg(`Attendance Sheet PDF saved to Supabase Storage and linked to ${currentEvent.id}!`);
+      setSuccessMsg(`Attendance PDF saved for ${currentEvent.id}!`);
     } catch (err) {
       console.error('Error saving attendance PDF to Supabase:', err);
-      setErrorMsg('Failed to save to Supabase: ' + (err.message || 'Check storage permissions.'));
+      setErrorMsg('Could not save PDF: ' + (err.message || 'Please check your connection and try again.'));
     } finally {
       setIsSaving(false);
     }
@@ -520,10 +581,10 @@ export function AttendancePhotoToPdf({
             </div>
             <div>
               <h3 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#111827' }}>
-                Upload Attendance Sheet
+                Upload Attendance Sheet Photos
               </h3>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
-                Capture or upload photographs of signed physical attendance sheets → convert into an official high-resolution PDF dossier.
+                Upload photos of signed attendance sheets and turn them into one clean PDF.
               </p>
             </div>
           </div>
@@ -531,7 +592,7 @@ export function AttendancePhotoToPdf({
 
         {/* Event Association Selector */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Associated Event:</span>
+          <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: 600 }}>Activity:</span>
           {events.length > 0 && onSelectEvent ? (
             <select
               value={currentEvent?.id}
@@ -552,20 +613,20 @@ export function AttendancePhotoToPdf({
       </div>
 
       {/* Clear 4-Step Visual Workflow Progress Bar */}
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(4, 1fr)',
-        gap: '0.5rem',
-        background: '#f8fafc',
-        padding: '0.5rem',
-        borderRadius: 'var(--radius-md)',
-        border: '1px solid #e2e8f0'
-      }}>
+      <div
+        className="photo-steps-grid"
+        style={{
+          background: '#f8fafc',
+          padding: '0.5rem',
+          borderRadius: 'var(--radius-md)',
+          border: '1px solid #e2e8f0'
+        }}
+      >
         {[
-          { step: 1, title: '1. Upload Photograph', desc: 'Single or multi-page sheets' },
-          { step: 2, title: '2. Preview & Adjust', desc: 'Rotate, crop & scan filter' },
-          { step: 3, title: '3. Generate PDF', desc: 'A4 formatted vector document' },
-          { step: 4, title: '4. Download / Save', desc: 'Persist to Supabase Storage' }
+          { step: 1, title: '1. Upload Photos', desc: 'Choose one or more photos' },
+          { step: 2, title: '2. Adjust & Crop', desc: 'Rotate, crop, and clean up' },
+          { step: 3, title: '3. Create PDF', desc: 'Make A4 pages' },
+          { step: 4, title: '4. Download / Save', desc: 'Save to your documents' }
         ].map(s => {
           const isActive = (workflowStep === s.step) || (workflowStep === 3 && s.step === 4);
           const isDone = workflowStep > s.step;
@@ -617,11 +678,11 @@ export function AttendancePhotoToPdf({
       {/* Notifications / Feedback Alerts */}
       {errorMsg && (
         <div style={{
-          background: 'rgba(239, 68, 68, 0.15)',
-          border: '1px solid rgba(239, 68, 68, 0.35)',
+          background: 'var(--danger-bg)',
+          border: '1px solid var(--danger-border)',
           borderRadius: 'var(--radius-md)',
           padding: '0.75rem 1rem',
-          color: '#f87171',
+          color: 'var(--danger-text)',
           fontSize: '0.8rem',
           display: 'flex',
           alignItems: 'center',
@@ -634,11 +695,11 @@ export function AttendancePhotoToPdf({
 
       {successMsg && (
         <div style={{
-          background: 'rgba(16, 185, 129, 0.15)',
-          border: '1px solid rgba(16, 185, 129, 0.35)',
+          background: 'var(--success-bg)',
+          border: '1px solid var(--success-border)',
           borderRadius: 'var(--radius-md)',
           padding: '0.75rem 1rem',
-          color: '#34d399',
+          color: 'var(--success-text)',
           fontSize: '0.8rem',
           display: 'flex',
           alignItems: 'center',
@@ -652,8 +713,8 @@ export function AttendancePhotoToPdf({
       {/* Existing Saved Attendance PDF Notice */}
       {existingAttendanceDoc?.storagePath && (
         <div style={{
-          background: 'rgba(6, 182, 212, 0.08)',
-          border: '1px solid rgba(6, 182, 212, 0.25)',
+          background: 'var(--brand-maroon-light)',
+          border: '1px solid var(--brand-maroon-border)',
           borderRadius: 'var(--radius-md)',
           padding: '0.65rem 1rem',
           display: 'flex',
@@ -663,10 +724,10 @@ export function AttendancePhotoToPdf({
           gap: '0.6rem',
           fontSize: '0.8rem'
         }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#67e8f9' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--brand-maroon-hover)' }}>
             <ShieldCheck size={16} />
             <span>
-              Archived Attendance Sheet PDF exists in Supabase: <strong>{existingAttendanceDoc.fileName || 'Attendance.pdf'}</strong>
+              Saved Attendance PDF: <strong>{existingAttendanceDoc.fileName || 'Attendance.pdf'}</strong>
             </span>
           </div>
           <span className="badge badge-success" style={{ fontSize: '0.7rem' }}>
@@ -726,10 +787,10 @@ export function AttendancePhotoToPdf({
 
           <div>
             <h4 style={{ fontSize: '1.05rem', fontWeight: 700, color: '#111827', marginBottom: '0.25rem' }}>
-              Drag & Drop Attendance Sheet Photographs Here
+              Drop Attendance Sheet Photos Here
             </h4>
             <p style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-              Or click to browse from your computer, camera, or mobile device. Supports <strong>JPG, JPEG, PNG</strong> & multi-page sheets.
+              Or click to pick photos from your computer or phone (JPG or PNG).
             </p>
           </div>
 
@@ -739,7 +800,7 @@ export function AttendancePhotoToPdf({
             style={{ pointerEvents: 'none' }}
           >
             <Upload size={16} />
-            Select Photograph(s)
+            Choose Photos
           </button>
         </div>
       )}
@@ -752,10 +813,10 @@ export function AttendancePhotoToPdf({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background: '#0c1322',
+            background: 'var(--bg-app)',
             padding: '0.6rem 0.85rem',
             borderRadius: 'var(--radius-md)',
-            border: '1px solid rgba(255, 255, 255, 0.05)',
+            border: '1px solid var(--border-subtle)',
             flexWrap: 'wrap',
             gap: '0.6rem'
           }}>
@@ -813,26 +874,21 @@ export function AttendancePhotoToPdf({
           </div>
 
           {/* Two-Column Editor: Controls on left, Live Canvas Preview on right */}
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1.35fr',
-            gap: '1.25rem',
-            alignItems: 'start'
-          }}>
+          <div className="photo-editor-grid">
             {/* Left Column: Adjustment Controls */}
             <div className="card" style={{
-              background: '#0e1726',
+              background: '#ffffff',
               border: '1px solid var(--border-subtle)',
               padding: '1.25rem',
               display: 'flex',
               flexDirection: 'column',
               gap: '1rem'
             }}>
-              <div style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.06)', paddingBottom: '0.6rem' }}>
-                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#818cf8', textTransform: 'uppercase' }}>
-                  Page {selectedPageIndex + 1} Adjustments
+              <div style={{ borderBottom: '1px solid var(--border-subtle)', paddingBottom: '0.6rem' }}>
+                <span style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--brand-maroon)', textTransform: 'uppercase' }}>
+                  Page {selectedPageIndex + 1} Settings
                 </span>
-                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#ffffff' }}>
+                <div style={{ fontSize: '0.85rem', fontWeight: 600, color: 'var(--text-main)' }}>
                   {curPage.name}
                 </div>
               </div>
@@ -840,7 +896,7 @@ export function AttendancePhotoToPdf({
               {/* 1. Rotation Tool */}
               <div>
                 <label className="form-label" style={{ fontSize: '0.75rem', marginBottom: '0.35rem' }}>
-                  Rotate Orientation:
+                  Rotate:
                 </label>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
                   <button
@@ -866,14 +922,14 @@ export function AttendancePhotoToPdf({
               {/* 2. Document Scan Effect Filter */}
               <div>
                 <label className="form-label" style={{ fontSize: '0.75rem', marginBottom: '0.35rem' }}>
-                  Document Scan Effect:
+                  Scan Style:
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.4rem' }}>
                   {[
-                    { id: 'scan_bw', label: 'Scanner B&W', desc: 'Crisp paper & pen' },
-                    { id: 'enhanced', label: 'Color Enhanced', desc: 'Vibrant stamps/pens' },
-                    { id: 'grayscale', label: 'Grayscale', desc: 'Neutral gray' },
-                    { id: 'none', label: 'Original Photo', desc: 'No enhancement' }
+                    { id: 'scan_bw', label: 'Clear B&W', desc: 'Best for paper & pen' },
+                    { id: 'enhanced', label: 'Bright Color', desc: 'Clear stamps & ink' },
+                    { id: 'grayscale', label: 'Grayscale', desc: 'Soft black & white' },
+                    { id: 'none', label: 'Original Photo', desc: 'No filter' }
                   ].map(f => (
                     <button
                       key={f.id}
@@ -881,9 +937,9 @@ export function AttendancePhotoToPdf({
                       style={{
                         padding: '0.45rem 0.6rem',
                         borderRadius: 'var(--radius-sm)',
-                        border: curPage.scanFilter === f.id ? '1px solid #818cf8' : '1px solid rgba(255, 255, 255, 0.08)',
-                        background: curPage.scanFilter === f.id ? 'rgba(79, 70, 229, 0.25)' : 'rgba(255, 255, 255, 0.02)',
-                        color: curPage.scanFilter === f.id ? '#ffffff' : 'var(--text-muted)',
+                        border: curPage.scanFilter === f.id ? '1.5px solid var(--brand-maroon)' : '1px solid var(--border-subtle)',
+                        background: curPage.scanFilter === f.id ? 'var(--brand-maroon-light)' : '#ffffff',
+                        color: curPage.scanFilter === f.id ? 'var(--brand-maroon-hover)' : 'var(--text-muted)',
                         fontSize: '0.75rem',
                         fontWeight: curPage.scanFilter === f.id ? 700 : 500,
                         textAlign: 'left',
@@ -901,7 +957,7 @@ export function AttendancePhotoToPdf({
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.2rem' }}>
                   <span>Brightness:</span>
-                  <span style={{ color: '#818cf8', fontWeight: 600 }}>{curPage.brightness > 0 ? `+${curPage.brightness}` : curPage.brightness}</span>
+                  <span style={{ color: 'var(--brand-maroon)', fontWeight: 600 }}>{curPage.brightness > 0 ? `+${curPage.brightness}` : curPage.brightness}</span>
                 </div>
                 <input
                   type="range"
@@ -909,7 +965,7 @@ export function AttendancePhotoToPdf({
                   max="60"
                   value={curPage.brightness}
                   onChange={(e) => updateCurrentPage({ brightness: parseInt(e.target.value) })}
-                  style={{ width: '100%', cursor: 'pointer' }}
+                  style={{ width: '100%', cursor: 'pointer', accentColor: 'var(--brand-maroon)' }}
                 />
               </div>
 
@@ -917,7 +973,7 @@ export function AttendancePhotoToPdf({
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.2rem' }}>
                   <span>Contrast:</span>
-                  <span style={{ color: '#818cf8', fontWeight: 600 }}>{curPage.contrast > 0 ? `+${curPage.contrast}` : curPage.contrast}</span>
+                  <span style={{ color: 'var(--brand-maroon)', fontWeight: 600 }}>{curPage.contrast > 0 ? `+${curPage.contrast}` : curPage.contrast}</span>
                 </div>
                 <input
                   type="range"
@@ -925,15 +981,15 @@ export function AttendancePhotoToPdf({
                   max="60"
                   value={curPage.contrast}
                   onChange={(e) => updateCurrentPage({ contrast: parseInt(e.target.value) })}
-                  style={{ width: '100%', cursor: 'pointer' }}
+                  style={{ width: '100%', cursor: 'pointer', accentColor: 'var(--brand-maroon)' }}
                 />
               </div>
 
               {/* 5. Perspective Tilt Correction */}
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.2rem' }}>
-                  <span>Perspective Tilt Correction:</span>
-                  <span style={{ color: '#06b6d4', fontWeight: 600 }}>{curPage.perspectiveTilt}°</span>
+                  <span>Tilt Fix:</span>
+                  <span style={{ color: 'var(--brand-maroon)', fontWeight: 600 }}>{curPage.perspectiveTilt}°</span>
                 </div>
                 <input
                   type="range"
@@ -941,14 +997,14 @@ export function AttendancePhotoToPdf({
                   max="15"
                   value={curPage.perspectiveTilt}
                   onChange={(e) => updateCurrentPage({ perspectiveTilt: parseInt(e.target.value) })}
-                  style={{ width: '100%', cursor: 'pointer' }}
+                  style={{ width: '100%', cursor: 'pointer', accentColor: 'var(--brand-maroon)' }}
                 />
               </div>
 
               {/* 6. Crop Margins (Trimming table desk/unwanted edges) */}
               <div>
                 <label className="form-label" style={{ fontSize: '0.75rem', marginBottom: '0.35rem' }}>
-                  Trim Unwanted Border Margins:
+                  Crop Edges:
                 </label>
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.4rem', fontSize: '0.72rem' }}>
                   <div>
@@ -1011,13 +1067,13 @@ export function AttendancePhotoToPdf({
                 className="btn btn-secondary btn-sm"
                 style={{ fontSize: '0.72rem' }}
               >
-                <RefreshCw size={12} /> Reset Page Adjustments
+                <RefreshCw size={12} /> Reset Page
               </button>
             </div>
 
             {/* Right Column: Real-Time Canvas Preview */}
             <div style={{
-              background: '#090e17',
+              background: 'var(--bg-app)',
               borderRadius: 'var(--radius-md)',
               border: '1px solid var(--border-subtle)',
               padding: '1.25rem',
@@ -1028,8 +1084,8 @@ export function AttendancePhotoToPdf({
               minHeight: '380px'
             }}>
               <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                <Eye size={13} color="#818cf8" />
-                <span>Live Filter Preview (Page {selectedPageIndex + 1} of {pages.length})</span>
+                <Eye size={13} color="var(--brand-maroon)" />
+                <span>Live Preview (Page {selectedPageIndex + 1} of {pages.length})</span>
               </div>
 
               <div style={{
@@ -1037,7 +1093,8 @@ export function AttendancePhotoToPdf({
                 maxHeight: '440px',
                 overflow: 'hidden',
                 borderRadius: '6px',
-                boxShadow: '0 8px 25px rgba(0, 0, 0, 0.7)',
+                boxShadow: 'var(--shadow-md)',
+                border: '1px solid var(--border-subtle)',
                 background: '#ffffff'
               }}>
                 <canvas
@@ -1053,7 +1110,7 @@ export function AttendancePhotoToPdf({
               </div>
 
               <div style={{ fontSize: '0.68rem', color: 'var(--text-subtle)', marginTop: '0.75rem', textAlign: 'center' }}>
-                ✓ Original student signatures, handwriting, and roll numbers are preserved with high contrast.
+                ✓ Signatures, names, and roll numbers stay clear and readable.
               </div>
             </div>
           </div>
@@ -1063,7 +1120,7 @@ export function AttendancePhotoToPdf({
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
-            borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+            borderTop: '1px solid var(--border-subtle)',
             paddingTop: '1rem',
             flexWrap: 'wrap',
             gap: '0.75rem'
@@ -1079,20 +1136,16 @@ export function AttendancePhotoToPdf({
               onClick={handleGeneratePdf}
               disabled={isProcessing}
               className="btn btn-primary btn-lg"
-              style={{
-                background: 'linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%)',
-                boxShadow: '0 4px 15px rgba(79, 70, 229, 0.4)'
-              }}
             >
               {isProcessing ? (
                 <>
                   <RefreshCw size={16} className="animate-spin" />
-                  Processing & Generating PDF...
+                  Creating PDF...
                 </>
               ) : (
                 <>
                   <FileText size={17} />
-                  Generate Attendance PDF ({pages.length} Page{pages.length > 1 ? 's' : ''})
+                  Create PDF ({pages.length} Page{pages.length > 1 ? 's' : ''})
                   <ArrowRight size={17} />
                 </>
               )}
@@ -1104,8 +1157,8 @@ export function AttendancePhotoToPdf({
       {/* STEP 3 & 4: PDF GENERATED - PREVIEW, DOWNLOAD & SAVE TO SUPABASE */}
       {workflowStep === 3 && pdfUrl && (
         <div style={{
-          background: 'rgba(16, 185, 129, 0.05)',
-          border: '1px solid rgba(16, 185, 129, 0.25)',
+          background: '#ffffff',
+          border: '1px solid var(--brand-maroon-border)',
           borderRadius: 'var(--radius-md)',
           padding: '1.5rem',
           display: 'flex',
@@ -1119,20 +1172,21 @@ export function AttendancePhotoToPdf({
                 width: '40px',
                 height: '40px',
                 borderRadius: '50%',
-                background: 'rgba(16, 185, 129, 0.2)',
+                background: 'var(--success-bg)',
+                border: '1px solid var(--success-border)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#10b981'
+                color: 'var(--success)'
               }}>
                 <CheckCircle2 size={24} />
               </div>
               <div>
-                <h4 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#ffffff' }}>
-                  Attendance PDF Ready
+                <h4 style={{ fontSize: '1.1rem', fontWeight: 700, color: 'var(--text-main)' }}>
+                  Your PDF is Ready
                 </h4>
                 <div style={{ fontSize: '0.785rem', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
-                  {pdfFileName} • {pages.length} Page{pages.length > 1 ? 's' : ''} (A4 Portrait)
+                  {pdfFileName} • {pages.length} Page{pages.length > 1 ? 's' : ''} (A4)
                 </div>
               </div>
             </div>
@@ -1144,7 +1198,7 @@ export function AttendancePhotoToPdf({
                 className="btn btn-secondary btn-sm"
               >
                 <Eye size={14} />
-                Preview PDF
+                Preview
               </button>
 
               <button
@@ -1162,7 +1216,7 @@ export function AttendancePhotoToPdf({
                   className="btn btn-success btn-sm"
                 >
                   <Save size={14} />
-                  {isSaving ? 'Uploading to Supabase Storage...' : 'Save to Event Documents'}
+                  {isSaving ? 'Saving...' : 'Save to My Documents'}
                 </button>
               )}
 
@@ -1171,7 +1225,7 @@ export function AttendancePhotoToPdf({
                 className="btn btn-secondary btn-sm"
               >
                 <Sliders size={14} />
-                Adjust Again
+                Edit Again
               </button>
 
               <button
@@ -1186,22 +1240,22 @@ export function AttendancePhotoToPdf({
 
           {/* Embedded PDF Preview Frame */}
           <div style={{
-            background: '#090e17',
+            background: 'var(--bg-app)',
             borderRadius: 'var(--radius-md)',
             padding: '1rem',
-            border: '1px solid rgba(255, 255, 255, 0.08)'
+            border: '1px solid var(--border-subtle)'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.6rem' }}>
               <span style={{ fontSize: '0.785rem', color: 'var(--text-muted)' }}>
-                PDF Document Preview (A4 Vector Embed):
+                PDF Preview:
               </span>
               <a
                 href={pdfUrl}
                 target="_blank"
                 rel="noreferrer"
-                style={{ fontSize: '0.75rem', color: '#818cf8', display: 'flex', alignItems: 'center', gap: '0.25rem' }}
+                style={{ fontSize: '0.75rem', color: 'var(--brand-maroon)', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.25rem' }}
               >
-                Open Fullscreen <ExternalLink size={12} />
+                Full Screen <ExternalLink size={12} />
               </a>
             </div>
 

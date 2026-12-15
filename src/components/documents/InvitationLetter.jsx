@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { Printer, Edit3, Check, RotateCcw } from 'lucide-react';
+import { CollegeHeader } from '../CollegeHeader';
 
 export function InvitationLetter({ event, onPrint }) {
   const [isEditing, setIsEditing] = useState(false);
-  const [refNo, setRefNo] = useState(event.documents.invitationLetter?.refNo || 'CO/EXT/2026/042');
-  const [letterDate, setLetterDate] = useState('2026-09-10');
+  const [refNo, setRefNo] = useState(event.documents?.invitationLetter?.refNo || 'CO/EXT/2026/042');
+  const [letterDate, setLetterDate] = useState(event.date || new Date().toISOString().split('T')[0]);
   const [customNote, setCustomNote] = useState(
     'We kindly request you to accept our invitation and enlighten our undergraduate engineering students with your deep industry exposure and technical leadership.'
   );
@@ -16,7 +17,7 @@ export function InvitationLetter({ event, onPrint }) {
         display: 'flex',
         justifyContent: 'space-between',
         alignItems: 'center',
-        background: '#151e30',
+        background: '#ffffff',
         padding: '0.75rem 1.25rem',
         borderRadius: 'var(--radius-md)',
         border: '1px solid var(--border-subtle)',
@@ -29,16 +30,16 @@ export function InvitationLetter({ event, onPrint }) {
             className={`btn btn-sm ${isEditing ? 'btn-success' : 'btn-secondary'}`}
           >
             {isEditing ? <Check size={15} /> : <Edit3 size={15} />}
-            {isEditing ? 'Done Editing' : 'Customize Letter'}
+            {isEditing ? 'Save Changes' : 'Edit Letter'}
           </button>
           <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            Status: <span className="badge badge-success">Official Template</span>
+            Status: <span className="badge badge-success">Ready</span>
           </span>
         </div>
 
         <button onClick={onPrint} className="btn btn-primary btn-sm">
           <Printer size={15} />
-          Print / Save PDF
+          Print / Download PDF
         </button>
       </div>
 
@@ -60,45 +61,13 @@ export function InvitationLetter({ event, onPrint }) {
           position: 'relative'
         }}
       >
-        {/* Letterhead Header */}
-        <div style={{
-          textAlign: 'center',
-          borderBottom: '2px solid #0f172a',
-          paddingBottom: '1.25rem',
-          marginBottom: '1.75rem'
-        }}>
-          <div style={{
-            fontSize: '15pt',
-            fontWeight: 'bold',
-            letterSpacing: '1px',
-            textTransform: 'uppercase',
-            color: '#0f172a'
-          }}>
-            COLLEGE OF ENGINEERING & TECHNOLOGY
-          </div>
-          <div style={{
-            fontSize: '10pt',
-            color: '#475569',
-            margin: '2px 0'
-          }}>
-            (Approved by AICTE, New Delhi & Affiliated to State Technological University | NAAC 'A+' Accredited)
-          </div>
-          <div style={{
-            fontSize: '13pt',
-            fontWeight: 'bold',
-            color: '#1e3a8a',
-            marginTop: '4px',
-            textTransform: 'uppercase'
-          }}>
-            DEPARTMENT OF COMPUTER ENGINEERING
-          </div>
-          <div style={{
-            fontSize: '9pt',
-            color: '#64748b'
-          }}>
-            Campus Knowledge City, Sector 4, Tech Park Road • Email: hod.comp@engg.edu • Web: www.engg.edu
-          </div>
-        </div>
+        {/* Official RSCOE Letterhead Header */}
+        <CollegeHeader
+          variant="document"
+          showDivider
+          dividerColor="#803737"
+          style={{ marginBottom: '1.75rem' }}
+        />
 
         {/* Reference & Date Line */}
         <div style={{
@@ -194,7 +163,9 @@ export function InvitationLetter({ event, onPrint }) {
             <tr>
               <td style={{ padding: '6px 12px', border: '1px solid #cbd5e1', fontWeight: 'bold' }}>Target Students:</td>
               <td style={{ padding: '6px 12px', border: '1px solid #cbd5e1' }}>
-                Undergraduate Students of {event.participants.targetYears.join(', ')} ({event.participants.divisions.join(', ')})
+                {event.participants?.targetYears?.length > 0
+                  ? `Undergraduate Students of ${event.participants.targetYears.join(', ')} (${(event.participants.divisions || []).join(', ')})`
+                  : 'Undergraduate Students of Computer Engineering'}
               </td>
             </tr>
           </tbody>

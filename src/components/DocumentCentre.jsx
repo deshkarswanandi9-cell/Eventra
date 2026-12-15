@@ -23,18 +23,24 @@ import { InvitationLetter } from './documents/InvitationLetter';
 import { AttendanceSheet } from './documents/AttendanceSheet';
 import { ActivityReport } from './documents/ActivityReport';
 import { ThankYouLetter } from './documents/ThankYouLetter';
-import { documentsService } from '../services/documentsService';
+import { documentsService, validateUploadFile } from '../services/documentsService';
 
 export function DocumentCentre({ 
   events, 
   selectedEventId, 
   setSelectedEventId, 
+  activeDocType: controlledDocType,
+  setActiveDocType: setControlledDocType,
   currentUser,
-  onUpdateEventDocStatus
+  onUpdateEventDocStatus,
+  onEditEvent
 }) {
-  const [activeDocType, setActiveDocType] = useState('flyer'); // flyer, invitation, attendance, report, thankyou
+  const [localDocType, setLocalDocType] = useState('flyer'); // flyer, invitation, attendance, report, thankyou
+  const activeDocType = controlledDocType || localDocType;
+  const setActiveDocType = setControlledDocType || setLocalDocType;
   const [isUploading, setIsUploading] = useState(false);
   const [uploadMessage, setUploadMessage] = useState(null);
+  const [uploadError, setUploadError] = useState(false);
   const fileInputRef = useRef(null);
 
   const currentEvent = events.find(e => e.id === selectedEventId) || events[0];
@@ -42,7 +48,7 @@ export function DocumentCentre({
   if (!currentEvent) {
     return (
       <div className="card" style={{ textAlign: 'center', padding: '3rem' }}>
-        <h3>No event found.</h3>
+        <h3>No activities found. Add an event to create documents.</h3>
       </div>
     );
   }
@@ -63,27 +69,42 @@ export function DocumentCentre({
   };
 
   const getDocStatus = (key) => {
-    return currentEvent.documents?.[key]?.status || 'Not Generated';
+    const raw = currentEvent.documents?.[key]?.status;
+    if (!raw) return 'Not Created';
+    if (raw === 'Pending Review' || raw === 'In Review') return 'Waiting for Review';
+    if (raw === 'Revision Requested') return 'Changes Needed';
+    return raw;
   };
 
   const isDocGenerated = (key) => {
     return !!currentEvent.documents?.[key]?.generated;
   };
 
+  const canEditDocs = currentUser?.role === 'Faculty Coordinator' || currentUser?.role === 'Admin';
+
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (!canEditDocs) {
+      setUploadError(true);
+      setUploadMessage('Permission denied: Only Faculty Coordinators or Admin can upload signed documents.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
     setIsUploading(true);
     setUploadMessage(null);
+    setUploadError(false);
 
     try {
+      validateUploadFile(file);
       const bucket = currentTabConfig.bucket;
       const filePath = `${currentEvent.id}/${currentTabConfig.id}_${Date.now()}_${file.name}`;
-      
+
       await documentsService.uploadFile(bucket, filePath, file);
       await documentsService.recordDocumentUpload(
-        currentEvent.id, 
+        currentEvent.id,
         currentTabConfig.id === 'invitation' ? 'invitation_letter' :
         currentTabConfig.id === 'attendance' ? 'attendance_sheet' :
         currentTabConfig.id === 'report' ? 'activity_report' :
@@ -93,13 +114,12 @@ export function DocumentCentre({
         { size: file.size, type: file.type }
       );
 
-      // Transition document status to submitted/pending review
-      onUpdateEventDocStatus(currentEvent.id, currentTabConfig.docKey, 'Submitted');
-      setUploadMessage(`Uploaded "${file.name}" to Supabase Storage (${bucket})!`);
+      await onUpdateEventDocStatus(currentEvent.id, currentTabConfig.docKey, 'Submitted');
+      setUploadMessage(`Uploaded "${file.name}" successfully!`);
       setTimeout(() => setUploadMessage(null), 4000);
     } catch (err) {
-      console.error('File upload failed:', err);
-      setUploadMessage('Upload failed: ' + (err.message || 'Check storage permissions'));
+      setUploadError(true);
+      setUploadMessage('Could not upload file: ' + (err.message || 'Please try again.'));
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -154,21 +174,33 @@ export function DocumentCentre({
           </div>
         </div>
 
-        {/* Event Switcher Dropdown */}
-        <div style={{ minWidth: '240px' }}>
-          <label className="form-label" style={{ fontWeight: 600 }}>Switch Active Event:</label>
-          <select 
-            className="form-select"
-            value={currentEvent.id}
-            onChange={(e) => setSelectedEventId(e.target.value)}
-            style={{ height: '38px' }}
-          >
-            {events.map(ev => (
-              <option key={ev.id} value={ev.id}>
-                {ev.id}: {ev.title.substring(0, 32)}...
-              </option>
-            ))}
-          </select>
+        {/* Event Switcher Dropdown & Edit */}
+        <div style={{ minWidth: '240px', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+          <label className="form-label" style={{ fontWeight: 600, marginBottom: 0 }}>Select Activity:</label>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+            <select 
+              className="form-select"
+              value={currentEvent.id}
+              onChange={(e) => setSelectedEventId(e.target.value)}
+              style={{ height: '38px' }}
+            >
+              {events.map(ev => (
+                <option key={ev.id} value={ev.id}>
+                  {ev.id}: {ev.title.substring(0, 32)}...
+                </option>
+              ))}
+            </select>
+            {(currentUser.role === 'Faculty Coordinator' || currentUser.role === 'Admin') && onEditEvent && (
+              <button
+                type="button"
+                onClick={() => onEditEvent(currentEvent)}
+                className="btn btn-secondary btn-sm"
+                style={{ height: '38px', flexShrink: 0 }}
+              >
+                Edit
+              </button>
+            )}
+          </div>
         </div>
       </div>
 
@@ -239,46 +271,49 @@ export function DocumentCentre({
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <span style={{ fontSize: '0.8125rem', color: 'var(--text-muted)' }}>
-            Active Document: <strong style={{ color: '#111827' }}>{currentTabConfig.label}</strong>
+            Selected Document: <strong style={{ color: '#111827' }}>{currentTabConfig.label}</strong>
           </span>
           <span className="badge badge-neutral" style={{ fontSize: '0.72rem' }}>
-            Supabase Bucket: {currentTabConfig.bucket}
+            Saved Folder: {currentTabConfig.bucket}
           </span>
           {activeDocData?.storagePath && (
-            <span style={{ fontSize: '0.75rem', color: '#0284c7', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+            <span style={{ fontSize: '0.75rem', color: 'var(--brand-maroon)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
               <ExternalLink size={12} /> {activeDocData.storagePath.split('/').pop()}
             </span>
           )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-          <input 
-            type="file" 
-            ref={fileInputRef} 
-            style={{ display: 'none' }} 
-            onChange={handleFileUpload} 
+          <input
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png,.webp"
+            ref={fileInputRef}
+            style={{ display: 'none' }}
+            onChange={handleFileUpload}
           />
 
-          <button 
-            onClick={() => fileInputRef.current?.click()} 
-            disabled={isUploading}
-            className="btn btn-secondary btn-sm"
-          >
-            <Upload size={14} />
-            {isUploading ? 'Uploading to Storage...' : 'Upload Signed Copy'}
-          </button>
+          {canEditDocs && (
+            <>
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={isUploading}
+                className="btn btn-secondary btn-sm"
+              >
+                <Upload size={14} />
+                {isUploading ? 'Uploading...' : 'Upload Signed Copy'}
+              </button>
 
-          {(currentUser.role === 'Faculty Coordinator' || currentUser.role === 'Admin') && (
-            <button 
-              onClick={() => onUpdateEventDocStatus(currentEvent.id, currentTabConfig.docKey, 'Pending Review')}
-              className="btn btn-primary btn-sm"
-            >
-              Submit for HOD Sign-off
-            </button>
+              <button
+                onClick={() => onUpdateEventDocStatus(currentEvent.id, currentTabConfig.docKey, 'Pending Review')}
+                className="btn btn-primary btn-sm"
+              >
+                Send for Review
+              </button>
+            </>
           )}
 
           {uploadMessage && (
-            <span style={{ fontSize: '0.785rem', color: '#059669', fontWeight: 600 }}>
+            <span style={{ fontSize: '0.785rem', color: uploadError ? 'var(--danger)' : 'var(--success)', fontWeight: 600 }}>
               {uploadMessage}
             </span>
           )}
@@ -288,13 +323,14 @@ export function DocumentCentre({
       {/* Active Document Viewer */}
       <div style={{ marginTop: '0.25rem' }}>
         {activeDocType === 'flyer' && (
-          <FlyerDocument event={currentEvent} onPrint={handlePrint} />
+          <FlyerDocument key={currentEvent.id} event={currentEvent} onPrint={handlePrint} />
         )}
         {activeDocType === 'invitation' && (
-          <InvitationLetter event={currentEvent} onPrint={handlePrint} />
+          <InvitationLetter key={currentEvent.id} event={currentEvent} onPrint={handlePrint} />
         )}
         {activeDocType === 'attendance' && (
           <AttendanceSheet 
+            key={currentEvent.id}
             event={currentEvent} 
             events={events}
             onSelectEvent={setSelectedEventId}
@@ -304,10 +340,10 @@ export function DocumentCentre({
           />
         )}
         {activeDocType === 'report' && (
-          <ActivityReport event={currentEvent} onPrint={handlePrint} />
+          <ActivityReport key={currentEvent.id} event={currentEvent} onPrint={handlePrint} />
         )}
         {activeDocType === 'thankyou' && (
-          <ThankYouLetter event={currentEvent} onPrint={handlePrint} />
+          <ThankYouLetter key={currentEvent.id} event={currentEvent} onPrint={handlePrint} />
         )}
       </div>
     </div>

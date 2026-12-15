@@ -11,11 +11,9 @@ export const isSupabaseConfigured = Boolean(
   supabaseUrl.startsWith('https://')
 );
 
-if (!isSupabaseConfigured) {
-  console.info(
-    '%c[Eventra Supabase]%c Running with local/demo fallback. To connect live Supabase, configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env',
-    'color: #818cf8; font-weight: bold;',
-    'color: inherit;'
+if (!isSupabaseConfigured && import.meta.env.DEV) {
+  console.warn(
+    '[Eventra] Supabase environment variables are missing or invalid. Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env.'
   );
 }
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Navbar } from './components/Navbar';
 import { NotificationDrawer } from './components/NotificationDrawer';
 import { Dashboard } from './components/Dashboard';
@@ -8,340 +8,522 @@ import { Tracker } from './components/Tracker';
 import { AdminMonitoring } from './components/AdminMonitoring';
 import { Archive } from './components/Archive';
 import { Login } from './components/Login';
-import { 
-  INITIAL_USERS, 
-  INITIAL_EVENTS, 
-  INITIAL_NOTIFICATIONS, 
-  INITIAL_AUDIT_LOGS 
-} from './data/mockData';
+import { CollegeHeader } from './components/CollegeHeader';
+import { EventRegistration } from './components/EventRegistration';
+import { getEventRegistrationUrl } from './utils/qrHelper';
 import { eventsService } from './services/eventsService';
 import { authService } from './services/authService';
 import { notificationsService } from './services/notificationsService';
 import { auditService } from './services/auditService';
 import { isSupabaseConfigured } from './lib/supabase';
 
+function canRoleAccessTab(role, tab) {
+  if (tab === 'admin') return role === 'Admin';
+  if (tab === 'tracker') return role === 'Activity Coordinator' || role === 'Admin';
+  if (tab === 'create-event') return role === 'Faculty Coordinator' || role === 'Admin';
+  return ['dashboard', 'documents', 'archive'].includes(tab);
+}
+
 export function App() {
-  // Persistent state with localStorage fallback
-  const [users] = useState(INITIAL_USERS);
-  
-  // Authentication State
-  const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    return localStorage.getItem('eventra_auth') === 'true';
-  });
+  const [users, setUsers] = useState([]);
+  const [isCheckingSession, setIsCheckingSession] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
 
-  const [currentUser, setCurrentUser] = useState(() => {
-    const savedUserId = localStorage.getItem('eventra_user_id');
-    const found = INITIAL_USERS.find(u => u.id === savedUserId);
-    return found || INITIAL_USERS[0]; // Prof. Vaishnavi Chitragar (Admin & Department Head)
-  });
-
-  const [events, setEvents] = useState(() => {
-    const saved = localStorage.getItem('eventra_events');
-    return saved ? JSON.parse(saved) : INITIAL_EVENTS;
-  });
-
-  const [notifications, setNotifications] = useState(() => {
-    const saved = localStorage.getItem('eventra_notifications');
-    return saved ? JSON.parse(saved) : INITIAL_NOTIFICATIONS;
-  });
-
-  const [auditLogs, setAuditLogs] = useState(() => {
-    const saved = localStorage.getItem('eventra_audit');
-    return saved ? JSON.parse(saved) : INITIAL_AUDIT_LOGS;
-  });
+  const [events, setEvents] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [auditLogs, setAuditLogs] = useState([]);
 
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [selectedEventId, setSelectedEventId] = useState('EVT-2026-001');
+  const [selectedEventId, setSelectedEventId] = useState('');
+  const [selectedDocType, setSelectedDocType] = useState('flyer');
+  const [editingEvent, setEditingEvent] = useState(null);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
+  const [backendError, setBackendError] = useState('');
   const [isLoadingData, setIsLoadingData] = useState(false);
 
-  // Sync state to local storage
-  useEffect(() => {
-    localStorage.setItem('eventra_events', JSON.stringify(events));
-  }, [events]);
-
-  useEffect(() => {
-    localStorage.setItem('eventra_notifications', JSON.stringify(notifications));
-  }, [notifications]);
-
-  useEffect(() => {
-    localStorage.setItem('eventra_audit', JSON.stringify(auditLogs));
-  }, [auditLogs]);
-
-  // Load from Supabase on mount / when auth is active
-  useEffect(() => {
-    async function loadRemoteData() {
-      if (isSupabaseConfigured) {
-        setIsLoadingData(true);
-        try {
-          const [fetchedEvents, fetchedNotifs, fetchedLogs] = await Promise.all([
-            eventsService.fetchEvents(),
-            notificationsService.fetchNotifications(currentUser?.id, currentUser?.role),
-            auditService.fetchAuditLogs()
-          ]);
-
-          if (fetchedEvents && fetchedEvents.length > 0) {
-            setEvents(fetchedEvents);
-            setSelectedEventId(fetchedEvents[0].id);
-          }
-          if (fetchedNotifs && fetchedNotifs.length > 0) {
-            setNotifications(fetchedNotifs);
-          }
-          if (fetchedLogs && fetchedLogs.length > 0) {
-            setAuditLogs(fetchedLogs);
-          }
-        } catch (err) {
-          console.warn('Error loading initial data from Supabase:', err);
-        } finally {
-          setIsLoadingData(false);
-        }
-      }
-    }
-
-    loadRemoteData();
-  }, [isAuthenticated, currentUser?.id, currentUser?.role]);
-
-  // Supabase Auth listener
-  useEffect(() => {
-    const unsubscribe = authService.onAuthStateChange((event, session, profile) => {
-      if (session && profile) {
-        setCurrentUser(profile);
-        setIsAuthenticated(true);
-        localStorage.setItem('eventra_auth', 'true');
-        localStorage.setItem('eventra_user_id', profile.id);
-      } else if (event === 'SIGNED_OUT') {
-        setIsAuthenticated(false);
-        localStorage.removeItem('eventra_auth');
-        localStorage.removeItem('eventra_user_id');
-      }
-    });
-
-    return () => unsubscribe();
-  }, []);
-
-  const showToast = (msg) => {
+  const showToast = useCallback((msg) => {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage(null);
     }, 4000);
-  };
+  }, []);
+
+  const resetAuthenticatedState = useCallback(() => {
+    setIsAuthenticated(false);
+    setCurrentUser(null);
+    setEvents([]);
+    setNotifications([]);
+    setAuditLogs([]);
+    setUsers([]);
+    setSelectedEventId('');
+    setEditingEvent(null);
+    setActiveTab('dashboard');
+    setIsNotifOpen(false);
+  }, []);
+
+  // Verify real Supabase session on startup and subscribe to auth state changes
+  useEffect(() => {
+    let active = true;
+
+    async function initAuthSession() {
+      if (!isSupabaseConfigured) {
+        if (active) {
+          resetAuthenticatedState();
+          setIsCheckingSession(false);
+        }
+        return;
+      }
+
+      try {
+        const session = await authService.getCurrentSession();
+        if (session?.user?.id) {
+          const profile = await authService.fetchProfile(session.user.id);
+          if (active && profile) {
+            setCurrentUser(profile);
+            setIsAuthenticated(true);
+            setActiveTab(profile.role === 'Activity Coordinator' ? 'tracker' : 'dashboard');
+          } else if (active) {
+            await authService.signOut();
+            resetAuthenticatedState();
+          }
+        } else if (active) {
+          resetAuthenticatedState();
+        }
+      } catch {
+        if (active) {
+          resetAuthenticatedState();
+        }
+      } finally {
+        if (active) {
+          setIsCheckingSession(false);
+        }
+      }
+    }
+
+    initAuthSession();
+
+    const unsubscribe = authService.onAuthStateChange((event, session, profile) => {
+      if (!active) return;
+      if (session && profile) {
+        setCurrentUser(profile);
+        setIsAuthenticated(true);
+        if (event === 'SIGNED_IN') {
+          setActiveTab(profile.role === 'Activity Coordinator' ? 'tracker' : 'dashboard');
+        }
+      } else if (event === 'SIGNED_OUT' || !session) {
+        resetAuthenticatedState();
+      }
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [resetAuthenticatedState]);
+
+  // Load real database records strictly when authenticated
+  const loadRemoteData = useCallback(async () => {
+    if (!isAuthenticated || !currentUser?.id) return;
+
+    if (!isSupabaseConfigured) {
+      setBackendError('Backend service is unavailable. Database connection is not configured.');
+      setEvents([]);
+      setNotifications([]);
+      setAuditLogs([]);
+      setUsers([]);
+      return;
+    }
+
+    setIsLoadingData(true);
+    setBackendError('');
+
+    try {
+      const [fetchedEvents, fetchedNotifs] = await Promise.all([
+        eventsService.fetchEvents(),
+        notificationsService.fetchNotifications(currentUser.id, currentUser.role)
+      ]);
+
+      const safeEvents = fetchedEvents || [];
+      setEvents(safeEvents);
+      setSelectedEventId((prev) => {
+        if (prev && safeEvents.some((e) => e.id === prev)) return prev;
+        return safeEvents[0]?.id || '';
+      });
+      setNotifications(fetchedNotifs || []);
+
+      if (currentUser.role === 'Admin' || currentUser.role === 'Activity Coordinator') {
+        try {
+          const logs = await auditService.fetchAuditLogs();
+          setAuditLogs(logs || []);
+        } catch {
+          setAuditLogs([]);
+        }
+      } else {
+        setAuditLogs([]);
+      }
+
+      if (currentUser.role === 'Admin') {
+        try {
+          const profilesList = await authService.fetchAllProfiles();
+          setUsers(profilesList || []);
+        } catch {
+          setUsers([]);
+        }
+      } else {
+        setUsers([]);
+      }
+    } catch (err) {
+      setBackendError(err?.message || 'Unable to load records from the database.');
+      setEvents([]);
+      setNotifications([]);
+      setAuditLogs([]);
+    } finally {
+      setIsLoadingData(false);
+    }
+  }, [isAuthenticated, currentUser?.id, currentUser?.role]);
+
+  useEffect(() => {
+    if (isAuthenticated && currentUser?.id) {
+      loadRemoteData();
+    }
+  }, [isAuthenticated, currentUser?.id, loadRemoteData]);
+
+  // Protected view enforcement based on verified backend role
+  useEffect(() => {
+    if (!isAuthenticated || !currentUser) return;
+    if (!canRoleAccessTab(currentUser.role, activeTab)) {
+      setActiveTab(currentUser.role === 'Activity Coordinator' ? 'tracker' : 'dashboard');
+    }
+  }, [isAuthenticated, currentUser, activeTab]);
 
   const handleLogin = (user) => {
+    if (!user?.id || !user?.role) return;
     setCurrentUser(user);
     setIsAuthenticated(true);
-    localStorage.setItem('eventra_auth', 'true');
-    localStorage.setItem('eventra_user_id', user.id);
+    setBackendError('');
+    setActiveTab(user.role === 'Activity Coordinator' ? 'tracker' : 'dashboard');
 
-    // Audit log
-    const log = {
-      id: `audit_${Date.now()}`,
-      user: user.name,
-      role: user.role,
-      action: 'User Signed In',
-      details: `${user.name} authenticated into the ${user.role} portal.`,
-      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 16)
-    };
-    setAuditLogs(prev => [log, ...prev]);
-    auditService.logAction({
-      user: user.name,
-      role: user.role,
-      action: 'User Signed In',
-      details: `${user.name} authenticated into the ${user.role} portal.`
-    });
+    auditService
+      .logAction({
+        userId: user.id,
+        user: user.name,
+        role: user.role,
+        action: 'Logged In',
+        details: `${user.name} logged into the ${user.role} dashboard.`
+      })
+      .catch(() => {});
 
-    // Landing view per role
-    if (user.role === 'Activity Coordinator') {
-      setActiveTab('tracker');
-    } else {
-      setActiveTab('dashboard');
-    }
-
-    showToast(`Welcome, ${user.name} (${user.role})!`);
+    showToast(`Welcome, ${user.name}!`);
   };
-
-  // Route protection: prevent coordinators from accessing pages outside their permissions
-  useEffect(() => {
-    if (currentUser.role === 'Faculty Coordinator') {
-      if (activeTab === 'admin' || activeTab === 'tracker') {
-        setActiveTab('dashboard');
-      }
-    } else if (currentUser.role === 'Activity Coordinator') {
-      if (activeTab === 'admin' || activeTab === 'create-event') {
-        setActiveTab('tracker');
-      }
-    }
-  }, [currentUser.role, activeTab]);
 
   const handleLogout = async () => {
-    await authService.signOut();
-    setIsAuthenticated(false);
-    localStorage.removeItem('eventra_auth');
-    localStorage.removeItem('eventra_user_id');
-    showToast('Signed out of coordinator session.');
+    try {
+      await authService.signOut();
+    } catch {
+      // Clear local session state even if network signOut encounters an error
+    }
+    resetAuthenticatedState();
+    showToast('You have logged out.');
   };
 
-  // Handlers
+  // Event & Document Handlers (with client + backend authorization checks)
   const handleSaveEvent = async (newEvent) => {
-    setEvents(prev => [newEvent, ...prev]);
-    setSelectedEventId(newEvent.id);
-
-    // Save to Supabase
-    try {
-      await eventsService.createEvent(newEvent, currentUser);
-    } catch (err) {
-      console.warn('Could not persist event in Supabase:', err.message);
+    if (!currentUser || (currentUser.role !== 'Faculty Coordinator' && currentUser.role !== 'Admin')) {
+      showToast('Permission denied: Only Faculty Coordinators or Admin can add events.');
+      return;
     }
-    
-    // Create Audit Log
-    const log = {
-      id: `audit_${Date.now()}`,
-      user: currentUser.name,
-      role: currentUser.role,
-      action: 'Created Event',
-      details: `Created "${newEvent.title}" and auto-generated 5 official document templates.`,
-      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 16)
-    };
-    setAuditLogs(prev => [log, ...prev]);
-    auditService.logAction({
-      user: currentUser.name,
-      role: currentUser.role,
-      action: 'Created Event',
-      entityType: 'event',
-      entityId: newEvent.id,
-      details: `Created "${newEvent.title}" and auto-generated 5 official document templates.`
-    });
 
-    // Create Notification
-    const notif = {
-      id: `notif_${Date.now()}`,
-      targetRole: 'Activity Coordinator',
-      recipient: 'Prof. Rajesh Verma',
-      title: 'New Activity Registered',
-      message: `${currentUser.name} registered "${newEvent.title}". Templates are initialized.`,
-      type: 'info',
-      timestamp: 'Just now',
-      unread: true,
-      eventId: newEvent.id
-    };
-    setNotifications(prev => [notif, ...prev]);
-    notificationsService.createNotification(notif);
+    try {
+      const savedEvent = await eventsService.createEvent(newEvent, currentUser);
+      const finalRegUrl = savedEvent.registrationUrl || getEventRegistrationUrl(savedEvent);
+      const persistedEvent = {
+        ...newEvent,
+        ...savedEvent,
+        registrationUrl: finalRegUrl
+      };
 
-    showToast(`Event created! 5 document templates auto-generated for "${newEvent.title}".`);
-    setActiveTab('documents');
+      setEvents((prev) => [persistedEvent, ...prev]);
+      setSelectedEventId(persistedEvent.id);
+      setSelectedDocType('flyer');
+      setEditingEvent(null);
+
+      await Promise.allSettled([
+        auditService.logAction({
+          userId: currentUser.id,
+          user: currentUser.name,
+          role: currentUser.role,
+          action: 'Added Event',
+          entityType: 'event',
+          entityId: persistedEvent.dbId || persistedEvent.id,
+          details: `Added "${persistedEvent.title}" and created 5 document templates.`
+        }),
+        notificationsService.createNotification({
+          targetRole: 'Activity Coordinator',
+          title: 'New Activity Added',
+          message: `${currentUser.name} added "${persistedEvent.title}". The documents are ready to edit.`,
+          type: 'info',
+          eventId: persistedEvent.dbId
+        })
+      ]);
+
+      showToast(`Activity saved! 5 document templates are ready for "${persistedEvent.title}".`);
+      setActiveTab('documents');
+      loadRemoteData();
+    } catch (err) {
+      showToast(err?.message || 'Could not save activity. Please try again.');
+    }
+  };
+
+  const handleUpdateEvent = async (updatedEvent) => {
+    if (!currentUser || (currentUser.role !== 'Faculty Coordinator' && currentUser.role !== 'Admin')) {
+      showToast('Permission denied: You are not authorized to edit this activity.');
+      return;
+    }
+
+    const mergedEvent = {
+      ...updatedEvent,
+      registrationUrl: updatedEvent.registrationUrl || getEventRegistrationUrl(updatedEvent)
+    };
+
+    try {
+      await eventsService.updateEvent(mergedEvent);
+      setEvents((prev) => prev.map((ev) => (ev.id === mergedEvent.id ? mergedEvent : ev)));
+      setSelectedEventId(mergedEvent.id);
+      setEditingEvent(null);
+
+      await auditService
+        .logAction({
+          userId: currentUser.id,
+          user: currentUser.name,
+          role: currentUser.role,
+          action: 'Updated Event',
+          entityType: 'event',
+          entityId: mergedEvent.dbId || mergedEvent.id,
+          details: `Updated details for "${mergedEvent.title}" (${mergedEvent.id}).`
+        })
+        .catch(() => {});
+
+      showToast(`Updated "${mergedEvent.title}"!`);
+      setActiveTab('documents');
+    } catch (err) {
+      showToast(err?.message || 'Could not update activity. Please try again.');
+    }
+  };
+
+  const handleUpdateEventStatus = async (eventId, newStatus) => {
+    if (!currentUser || (currentUser.role !== 'Activity Coordinator' && currentUser.role !== 'Admin')) {
+      showToast('Permission denied: Only Activity Coordinators or Admin can update activity status.');
+      return;
+    }
+
+    try {
+      await eventsService.updateEventStatus(eventId, newStatus);
+      setEvents((prev) => prev.map((evt) => (evt.id === eventId ? { ...evt, status: newStatus } : evt)));
+
+      await auditService
+        .logAction({
+          userId: currentUser.id,
+          user: currentUser.name,
+          role: currentUser.role,
+          action: 'Updated Status',
+          entityType: 'event',
+          entityId: eventId,
+          details: `Changed status of ${eventId} to ${newStatus}.`
+        })
+        .catch(() => {});
+
+      showToast(`Activity status updated to ${newStatus}.`);
+    } catch (err) {
+      showToast(err?.message || 'Could not update status. Please try again.');
+    }
+  };
+
+  const handleStartEditEvent = (evt) => {
+    if (!currentUser || (currentUser.role !== 'Faculty Coordinator' && currentUser.role !== 'Admin')) {
+      showToast('Permission denied: You cannot edit activity details.');
+      return;
+    }
+    setEditingEvent(evt);
+    setActiveTab('create-event');
+  };
+
+  const handleTabNavigate = (tab) => {
+    if (!currentUser || !canRoleAccessTab(currentUser.role, tab)) {
+      showToast('Permission denied: You do not have access to this section.');
+      return;
+    }
+    if (tab === 'create-event') {
+      setEditingEvent(null);
+    }
+    setActiveTab(tab);
   };
 
   const handleSelectEvent = (eventId) => {
     setSelectedEventId(eventId);
+    setSelectedDocType('flyer');
     setActiveTab('documents');
   };
 
   const handleSelectEventAndDoc = (eventId, docType) => {
     setSelectedEventId(eventId);
+    setSelectedDocType(docType || 'flyer');
     setActiveTab('documents');
   };
 
-  const handleSendReminder = (evt) => {
-    const notif = {
-      id: `notif_${Date.now()}`,
-      targetRole: 'Faculty Coordinator',
-      recipient: evt.facultyCoordinator,
-      title: 'Urgent: Missing Activity Report',
-      message: `Activity Coordinator Prof. Rajesh Verma requested submission of final report for "${evt.title}".`,
-      type: 'warning',
-      timestamp: 'Just now',
-      unread: true,
-      eventId: evt.id
-    };
-    setNotifications(prev => [notif, ...prev]);
-    notificationsService.createNotification(notif);
+  const handleSendReminder = async (evt) => {
+    if (!currentUser || (currentUser.role !== 'Activity Coordinator' && currentUser.role !== 'Admin')) {
+      showToast('Permission denied: Only Activity Coordinators or Admin can send reminders.');
+      return;
+    }
 
-    const log = {
-      id: `audit_${Date.now()}`,
-      user: currentUser.name,
-      role: currentUser.role,
-      action: 'Dispatched Reminder',
-      details: `Sent reminder to ${evt.facultyCoordinator} for ${evt.id} report submission.`,
-      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 16)
-    };
-    setAuditLogs(prev => [log, ...prev]);
-    auditService.logAction({
-      user: currentUser.name,
-      role: currentUser.role,
-      action: 'Dispatched Reminder',
-      entityType: 'notification',
-      entityId: evt.id,
-      details: `Sent reminder to ${evt.facultyCoordinator} for ${evt.id} report submission.`
-    });
+    try {
+      await notificationsService.createNotification({
+        recipientId: evt.facultyCoordinatorId || null,
+        targetRole: 'Faculty Coordinator',
+        title: 'Reminder: Activity Report Needed',
+        message: `Please submit the final Activity Report for "${evt.title}".`,
+        type: 'warning',
+        eventId: evt.dbId
+      });
 
-    showToast(`Reminder sent to ${evt.facultyCoordinator} for ${evt.id}!`);
+      await auditService
+        .logAction({
+          userId: currentUser.id,
+          user: currentUser.name,
+          role: currentUser.role,
+          action: 'Sent Reminder',
+          entityType: 'notification',
+          entityId: evt.dbId || evt.id,
+          details: `Sent a reminder to ${evt.facultyCoordinator} for ${evt.id} report.`
+        })
+        .catch(() => {});
+
+      showToast(`Reminder sent to ${evt.facultyCoordinator}.`);
+    } catch (err) {
+      showToast(err?.message || 'Could not send reminder.');
+    }
   };
 
   const handleApproveDocument = async (eventId, docKey, decision) => {
-    setEvents(prev => prev.map(evt => {
-      if (evt.id === eventId) {
-        const updatedDocs = {
-          ...evt.documents,
-          [docKey]: {
-            ...evt.documents[docKey],
-            status: decision
-          }
-        };
+    if (!currentUser) return;
 
-        // Check if all docs are approved
-        const allApproved = Object.values(updatedDocs).every(d => d.status === 'Approved');
-
-        return {
-          ...evt,
-          documents: updatedDocs,
-          status: allApproved ? 'Completed' : evt.status
-        };
-      }
-      return evt;
-    }));
-
-    // Update in Supabase
-    try {
-      await eventsService.updateDocumentStatus(eventId, docKey, decision);
-    } catch (err) {
-      console.warn('Could not update doc status in Supabase:', err.message);
+    const isAdminDecision = ['Approved', 'Rejected', 'Revision Requested'].includes(decision);
+    if (isAdminDecision && currentUser.role !== 'Admin') {
+      showToast('Permission denied: Only Admin / HOD can approve, reject, or request changes.');
+      return;
+    }
+    if (!isAdminDecision && currentUser.role !== 'Faculty Coordinator' && currentUser.role !== 'Admin') {
+      showToast('Permission denied: You cannot submit documents for review.');
+      return;
     }
 
-    const log = {
-      id: `audit_${Date.now()}`,
-      user: currentUser.name,
-      role: currentUser.role,
-      action: decision === 'Approved' ? 'Approved Document' : 'Revision Requested',
-      details: `${decision}: ${docKey} for event ${eventId} by ${currentUser.name}.`,
-      timestamp: new Date().toISOString().replace('T', ' ').substring(0, 16)
-    };
-    setAuditLogs(prev => [log, ...prev]);
-    auditService.logAction({
-      user: currentUser.name,
-      role: currentUser.role,
-      action: decision === 'Approved' ? 'Approved Document' : 'Revision Requested',
-      entityType: 'document',
-      entityId: eventId,
-      details: `${decision}: ${docKey} for event ${eventId} by ${currentUser.name}.`
-    });
+    try {
+      await eventsService.updateDocumentStatus(eventId, docKey, decision, currentUser.id);
 
-    showToast(`Document ${decision === 'Approved' ? 'Approved & Signed' : 'Sent back for revisions'}!`);
+      setEvents((prev) =>
+        prev.map((evt) => {
+          if (evt.id !== eventId) return evt;
+          const updatedDocs = {
+            ...evt.documents,
+            [docKey]: {
+              ...evt.documents[docKey],
+              generated: true,
+              status: decision
+            }
+          };
+
+          const allApproved = Object.values(updatedDocs).every((d) => d.status === 'Approved');
+          let nextEventStatus = evt.status;
+          if (allApproved) {
+            nextEventStatus = 'Completed';
+          } else if (decision === 'Pending Review' || decision === 'Submitted') {
+            nextEventStatus = 'In Review';
+          } else if (decision === 'Revision Requested' || decision === 'Rejected') {
+            nextEventStatus = evt.status === 'Completed' ? 'In Review' : evt.status;
+          }
+
+          return {
+            ...evt,
+            documents: updatedDocs,
+            status: nextEventStatus
+          };
+        })
+      );
+
+      const actionLabel =
+        decision === 'Approved' ? 'Approved Document' :
+        decision === 'Rejected' ? 'Rejected Document' :
+        decision === 'Pending Review' || decision === 'Submitted' ? 'Sent for Review' :
+        'Changes Needed';
+
+      await auditService
+        .logAction({
+          userId: currentUser.id,
+          user: currentUser.name,
+          role: currentUser.role,
+          action: actionLabel,
+          entityType: 'document',
+          entityId: eventId,
+          details: `${actionLabel}: ${docKey} for ${eventId}.`
+        })
+        .catch(() => {});
+
+      const toastText =
+        decision === 'Approved' ? 'Document approved!' :
+        decision === 'Rejected' ? 'Document rejected.' :
+        decision === 'Pending Review' ? 'Document sent for review.' :
+        decision === 'Submitted' ? 'Document uploaded and saved.' :
+        'Sent back for changes.';
+      showToast(toastText);
+    } catch (err) {
+      showToast(err?.message || 'Could not update document status. Please try again.');
+    }
   };
 
   const handleMarkAllNotificationsRead = async () => {
-    setNotifications(prev => prev.map(n => ({ ...n, unread: false })));
-    await notificationsService.markAllRead(currentUser?.id, currentUser?.role);
+    if (!currentUser) return;
+    try {
+      await notificationsService.markAllRead(currentUser.id, currentUser.role);
+      setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })));
+    } catch (err) {
+      showToast(err?.message || 'Could not update notifications.');
+    }
   };
 
   const pendingApprovalsCount = events.reduce((count, evt) => {
     const pendingInEvt = Object.values(evt.documents || {}).filter(
-      d => d.status === 'Pending Review' || d.status === 'In Review'
+      (d) => d.status === 'Pending Review' || d.status === 'In Review' || d.status === 'Submitted'
     ).length;
     return count + pendingInEvt;
   }, 0);
 
-  // If not authenticated, render Login Interface
-  if (!isAuthenticated) {
+  // Public QR Event Registration route (explicitly scoped & sanitized)
+  const registrationMatch =
+    typeof window !== 'undefined'
+      ? window.location.pathname.match(/^\/register\/event\/([^/]+)\/?$/i)
+      : null;
+
+  if (registrationMatch) {
+    const routeEventId = decodeURIComponent(registrationMatch[1]);
+    return <EventRegistration eventId={routeEventId} />;
+  }
+
+  // Wait for Supabase Auth session check before rendering Login or Protected UI
+  if (isCheckingSession) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: 'var(--bg-app)' }}>
+        <CollegeHeader variant="app" className="no-print" />
+        <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted)', fontSize: '0.95rem', fontWeight: 600 }}>
+          Verifying session...
+        </div>
+      </div>
+    );
+  }
+
+  // Protected route gate: unauthenticated requests render Login only
+  if (!isAuthenticated || !currentUser) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
         {toastMessage && (
@@ -349,12 +531,12 @@ export function App() {
             position: 'fixed',
             bottom: '24px',
             right: '24px',
-            background: 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
-            color: '#ffffff',
+            background: '#ffffff',
+            color: 'var(--text-main)',
             padding: '0.85rem 1.4rem',
             borderRadius: 'var(--radius-md)',
-            border: '1px solid #4f46e5',
-            boxShadow: '0 10px 25px rgba(0, 0, 0, 0.5)',
+            border: '1px solid var(--brand-maroon)',
+            boxShadow: '0 10px 25px rgba(0, 0, 0, 0.1)',
             zIndex: 9999,
             display: 'flex',
             alignItems: 'center',
@@ -363,17 +545,16 @@ export function App() {
             fontWeight: 600,
             animation: 'fadeIn 0.25s ease'
           }}>
-            <span style={{ color: '#10b981' }}>✓</span> {toastMessage}
+            <span style={{ color: 'var(--success)', fontWeight: 800 }}>✓</span> {toastMessage}
           </div>
         )}
-        <Login users={users} onLogin={handleLogin} />
+        <Login onLogin={handleLogin} />
       </div>
     );
   }
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      {/* Toast Notification Banner */}
       {toastMessage && (
         <div style={{
           position: 'fixed',
@@ -397,23 +578,19 @@ export function App() {
         </div>
       )}
 
-      {/* Main Top Navigation */}
-      <Navbar 
+      <CollegeHeader variant="app" className="no-print" />
+
+      <Navbar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={handleTabNavigate}
         currentUser={currentUser}
-        users={users}
-        setCurrentUser={setCurrentUser}
-        notifications={notifications}
-        unreadCount={notifications.filter(n => n.unread).length}
+        unreadCount={notifications.filter((n) => n.unread).length}
         onOpenNotifications={() => setIsNotifOpen(true)}
-        onCreateEvent={() => setActiveTab('create-event')}
         onLogout={handleLogout}
         isSupabaseConfigured={isSupabaseConfigured}
       />
 
-      {/* Slide-in Notifications Drawer */}
-      <NotificationDrawer 
+      <NotificationDrawer
         isOpen={isNotifOpen}
         onClose={() => setIsNotifOpen(false)}
         notifications={notifications}
@@ -421,7 +598,6 @@ export function App() {
         onSelectEvent={handleSelectEvent}
       />
 
-      {/* Syncing indicator */}
       {isLoadingData && (
         <div style={{
           background: 'var(--brand-maroon-light)',
@@ -436,52 +612,81 @@ export function App() {
           fontWeight: 600
         }}>
           <span style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: 'var(--brand-maroon)' }} />
-          Synchronizing events and documents with Supabase...
+          Loading latest events and documents...
         </div>
       )}
 
-      {/* View Switcher Main Container */}
+      {backendError && (
+        <div className="no-print" style={{
+          background: 'var(--danger-bg)',
+          borderBottom: '1px solid var(--danger-border)',
+          padding: '0.65rem 1.5rem',
+          fontSize: '0.825rem',
+          color: 'var(--danger-text)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '0.75rem',
+          fontWeight: 600
+        }}>
+          <span>{backendError}</span>
+          <button type="button" onClick={loadRemoteData} className="btn btn-secondary btn-sm">
+            Retry
+          </button>
+        </div>
+      )}
+
       <main className="app-container" style={{ flex: 1 }}>
         {activeTab === 'dashboard' && (
-          <Dashboard 
+          <Dashboard
             currentUser={currentUser}
             events={events}
-            onNavigate={setActiveTab}
+            onNavigate={handleTabNavigate}
             onSelectEvent={handleSelectEvent}
-            onOpenNotifications={() => setIsNotifOpen(true)}
+            onEditEvent={handleStartEditEvent}
             pendingApprovalsCount={pendingApprovalsCount}
           />
         )}
 
-        {activeTab === 'create-event' && (
-          <EventForm 
+        {activeTab === 'create-event' && (currentUser.role === 'Faculty Coordinator' || currentUser.role === 'Admin') && (
+          <EventForm
+            key={editingEvent?.id || 'new-event'}
             currentUser={currentUser}
+            editingEvent={editingEvent}
             onSaveEvent={handleSaveEvent}
-            onCancel={() => setActiveTab('dashboard')}
+            onUpdateEvent={handleUpdateEvent}
+            onCancel={() => {
+              setEditingEvent(null);
+              setActiveTab('dashboard');
+            }}
           />
         )}
 
         {activeTab === 'documents' && (
-          <DocumentCentre 
+          <DocumentCentre
             events={events}
             selectedEventId={selectedEventId}
             setSelectedEventId={setSelectedEventId}
+            activeDocType={selectedDocType}
+            setActiveDocType={setSelectedDocType}
             currentUser={currentUser}
             onUpdateEventDocStatus={handleApproveDocument}
+            onEditEvent={handleStartEditEvent}
           />
         )}
 
-        {activeTab === 'tracker' && (
-          <Tracker 
+        {activeTab === 'tracker' && (currentUser.role === 'Activity Coordinator' || currentUser.role === 'Admin') && (
+          <Tracker
             events={events}
             onSelectEvent={handleSelectEvent}
             onSendReminder={handleSendReminder}
+            onUpdateEventStatus={handleUpdateEventStatus}
             currentUser={currentUser}
           />
         )}
 
-        {activeTab === 'admin' && (
-          <AdminMonitoring 
+        {activeTab === 'admin' && currentUser.role === 'Admin' && (
+          <AdminMonitoring
             events={events}
             auditLogs={auditLogs}
             users={users}
@@ -491,14 +696,13 @@ export function App() {
         )}
 
         {activeTab === 'archive' && (
-          <Archive 
+          <Archive
             events={events}
             onSelectEventAndDoc={handleSelectEventAndDoc}
           />
         )}
       </main>
 
-      {/* Footer */}
       <footer className="no-print" style={{
         borderTop: '1px solid var(--border-subtle)',
         padding: '1.25rem 1.5rem',
@@ -509,10 +713,10 @@ export function App() {
       }}>
         <div style={{ maxWidth: '1200px', margin: '0 auto', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
           <div>
-            <strong>EVENTRA</strong> • College Activity & Event Documentation Automation System
+            <strong>EVENTRA</strong> • College Event &amp; Document Management System
           </div>
           <div>
-            Department of Computer Engineering • NBA & NAAC Accreditation Documentation Ready
+            Department of Computer Engineering • NBA &amp; NAAC Ready
           </div>
         </div>
       </footer>
