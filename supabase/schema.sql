@@ -499,7 +499,10 @@ INSERT INTO storage.buckets (id, name, public)
 VALUES 
     ('event-flyers', 'event-flyers', true),
     ('event-documents', 'event-documents', false),
-    ('event-photos', 'event-photos', true)
+    ('event-photos', 'event-photos', true),
+    ('event-attendance', 'event-attendance', false),
+    ('event-reports', 'event-reports', false),
+    ('thank-you-letters', 'thank-you-letters', false)
 ON CONFLICT (id) DO NOTHING;
 
 -- Storage object policies
@@ -514,7 +517,7 @@ CREATE POLICY "Authorized users can read documents"
 ON storage.objects FOR SELECT
 TO authenticated
 USING (
-    bucket_id = 'event-documents' AND
+    bucket_id IN ('event-documents', 'event-attendance', 'event-reports', 'thank-you-letters') AND
     auth.role() = 'authenticated'
 );
 
@@ -523,7 +526,7 @@ CREATE POLICY "Authenticated users can upload event assets"
 ON storage.objects FOR INSERT
 TO authenticated
 WITH CHECK (
-    bucket_id IN ('event-flyers', 'event-documents', 'event-photos')
+    bucket_id IN ('event-flyers', 'event-documents', 'event-photos', 'event-attendance', 'event-reports', 'thank-you-letters')
 );
 
 DROP POLICY IF EXISTS "Coordinators and Admins can update/delete event assets" ON storage.objects;
@@ -531,5 +534,13 @@ CREATE POLICY "Coordinators and Admins can update/delete event assets"
 ON storage.objects FOR UPDATE
 TO authenticated
 USING (
-    bucket_id IN ('event-flyers', 'event-documents', 'event-photos')
+    bucket_id IN ('event-flyers', 'event-documents', 'event-photos', 'event-attendance', 'event-reports', 'thank-you-letters')
+);
+
+DROP POLICY IF EXISTS "Coordinators and Admins can delete event assets" ON storage.objects;
+CREATE POLICY "Coordinators and Admins can delete event assets"
+ON storage.objects FOR DELETE
+TO authenticated
+USING (
+    bucket_id IN ('event-flyers', 'event-documents', 'event-photos', 'event-attendance', 'event-reports', 'thank-you-letters')
 );
